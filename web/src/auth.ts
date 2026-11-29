@@ -8,7 +8,7 @@ import { compare } from "bcryptjs";
 import { z } from "zod";
 import type { UserRole } from "@/generated/prisma/enums";
 import { getDefaultFromAddress, isEmailConfigured, sendEmail } from "@/lib/email/resend";
-import { getPrisma } from "@/lib/prisma";
+import { getPrisma, lazyPrismaClient } from "@/lib/prisma";
 
 const credentialsSchema = z.object({
   email: z.string().email(),
@@ -104,7 +104,7 @@ function buildProviders(): NextAuthConfig["providers"] {
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,
-  adapter: PrismaAdapter(getPrisma()),
+  adapter: PrismaAdapter(lazyPrismaClient()),
   session: { strategy: "jwt", maxAge: 30 * 24 * 60 * 60 },
   providers: buildProviders(),
   pages: {

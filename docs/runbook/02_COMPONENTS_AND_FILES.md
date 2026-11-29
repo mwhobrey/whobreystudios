@@ -106,6 +106,8 @@ Intake UX config (static categories, not DB): `lib/project-intake/categories.ts`
 | `components/project-intake/*` | Service picker, unified intake details form, logo design questionnaire (`logo-intake-fields.tsx`, `?kind=logo` on the `digital` category) |
 | `components/analytics/*` | Vercel Web Analytics + Speed Insights; intake funnel trackers |
 | `lib/analytics/track-client-event.ts` | Typed custom event helper (no PII) |
+| `components/window-decal/*` | Public window decal designer (client-only canvas/pointer UI) |
+| `lib/window-decal/*` | Decal geometry, color classification, file validation, vehicle glass sizes, production routing. No server or database access. |
 
 ### `web/src/auth.ts` — auth provider config only
 
@@ -135,6 +137,7 @@ Auth.js providers, callbacks, adapter wiring. **Feature code must not import fro
 | `/admin/settings/service-types` | `admin` | `page.tsx`, `actions.ts` |
 | `/admin/settings/policies` | `admin` | `page.tsx`, `actions.ts` |
 | `/legal/[slug]` | Public | `app/legal/[slug]/page.tsx` + `content/legal/*.md` |
+| `/tools/window-decal` | Public | `app/tools/window-decal/page.tsx`, `components/window-decal/*`. Browser-only; no upload or API. |
 
 **Route protection:** `admin/layout.tsx` → `requireRole(["admin"])`. `portal/layout.tsx` → `requireRole(["client"])`.
 
@@ -263,6 +266,7 @@ There is **no global client state library** (no Redux, Zustand, Jotai).
 | Script | npm command |
 |--------|-------------|
 | `verify-critical-path.mjs` | `verify:critical-path` |
+| `src/lib/window-decal/*.test.ts` | `test:window-decal` (tsx + node:test; color, geometry, file validation) |
 | `tranche-regression-checklist.mjs` | `verify:tranche-checklist` |
 | `payment-amounts-check.mjs` | `verify:payment-amounts` |
 | `ui-polish-checklist.mjs` | `verify:ui-polish` |
