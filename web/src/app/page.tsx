@@ -98,12 +98,6 @@ export default async function Home() {
               FAQ
             </Link>
             <Link
-              href="/tools/window-decal"
-              className="ws-focus-ring ws-mono uppercase tracking-[0.22em] hover:text-text-muted"
-            >
-              Window decals
-            </Link>
-            <Link
               href="/projects/new"
               className="ws-focus-ring inline-flex items-center gap-1 ws-mono uppercase tracking-[0.22em] hover:text-text-muted"
             >
