@@ -20,13 +20,6 @@ export function MarketingHeader({ signedInHref, signedInLabel }: Props) {
         aria-label="Site"
       >
         <Link
-          href="/tools/window-decal"
-          className="ws-focus-ring text-sm font-medium text-text-muted transition hover:text-text-primary"
-        >
-          <span className="sm:hidden">Decals</span>
-          <span className="hidden sm:inline">Window decals</span>
-        </Link>
-        <Link
           href="/faq"
           className="ws-focus-ring text-sm font-medium text-text-muted transition hover:text-text-primary"
         >

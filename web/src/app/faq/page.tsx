@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, FileSignature, HelpCircle, ShieldCheck, Sparkles, Sticker } from "lucide-react";
+import { ArrowLeft, FileSignature, HelpCircle, ShieldCheck, Sparkles } from "lucide-react";
 import { MarketingHeader } from "@/components/marketing/marketing-header";
 import { Wordmark } from "@/components/brand/wordmark";
 import { getAppUser } from "@/lib/auth";
@@ -54,18 +54,6 @@ const faqs = [
       "The online shop for browse-and-buy items is rolling out separately from custom project work. Ask the studio about pickup, delivery, and catalog items when you submit a project.",
       "Custom vinyl, wraps, and print jobs still flow through the project portal so quotes, proofs, and revisions stay organized.",
     ],
-  },
-  {
-    id: "window-decal",
-    icon: Sticker,
-    question: "Can I size a window decal before I request a project?",
-    answer: [
-      "Yes. The window decal designer places your artwork on a representative sedan, SUV, pickup, hatchback, or van window and shows the production size and position in inches and centimetres.",
-      "The tool runs in your browser. The file is not uploaded or stored. Window sizes are approximate class measurements, so confirm them on the vehicle before production.",
-      "Single-color artwork is prepared as cut vinyl. Multi-color artwork is flagged for the studio to review, with a separate preview for each main color.",
-    ],
-    href: "/tools/window-decal",
-    hrefLabel: "Open the window decal designer",
   },
   {
     id: "account",
@@ -135,16 +123,6 @@ export default async function FaqPage() {
                     {answer.map((paragraph) => (
                       <p key={paragraph.slice(0, 40)}>{paragraph}</p>
                     ))}
-                    {"href" in item ? (
-                      <p>
-                        <Link
-                          href={item.href}
-                          className="ws-focus-ring font-medium text-[color:var(--brand-primary)] hover:underline"
-                        >
-                          {item.hrefLabel}
-                        </Link>
-                      </p>
-                    ) : null}
                   </div>
                 </div>
               </div>

@@ -94,7 +94,6 @@ _Last reviewed: 2026-11-29_
 - [x] Marketing landing page (`/`) with Option A nav cards (My Project, New Project, Shop)
 - [x] Public FAQ page (`/faq`) — workflow help migrated from former landing capability strip
 - [x] Vercel Web Analytics + Speed Insights (`@vercel/analytics`, `@vercel/speed-insights`) with intake funnel custom events
-- [x] Public window decal designer at `/tools/window-decal` — client-side only (no upload, storage, API, or env vars). Approximate vehicle glass in `web/src/lib/window-decal/vehicles.ts`. Default color routing (pending owner confirmation): single-color → cut vinyl, multi-color → needs review, in `production-routing.ts`.
 
 ### API
 
@@ -135,6 +134,7 @@ These are **not necessarily bugs** — often missing config or deliberate deferr
 | **Structured revision feedback** | Not built | Free-text messages only; checklist TBD with client |
 | **Quote decline copy polish** | Functional | UX copy refinement optional per DESIGN.md §8 |
 | **Root README "Next steps"** | Stale | Still lists messages/files/payments as future — ignore; see this file |
+| **Window decal designer** | Hidden pending owner preview | `/tools/window-decal` calls `notFound()` (HTTP 404). No public nav, home, services, FAQ, or sitemap links. Library and UI remain in `web/src/lib/window-decal` and `web/src/components/window-decal`. |
 
 ---
 
