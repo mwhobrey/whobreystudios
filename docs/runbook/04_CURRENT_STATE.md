@@ -4,7 +4,7 @@ What works today, what doesn't, and what to build next. **This file should chang
 
 **See also:** [00_INDEX.md](./00_INDEX.md) · [DESIGN.md](../../DESIGN.md) · [docs/linear-workspace.md](../linear-workspace.md)
 
-_Last reviewed: 2026-09-14_
+_Last reviewed: 2026-11-29_
 
 ---
 
@@ -94,6 +94,7 @@ _Last reviewed: 2026-09-14_
 - [x] Marketing landing page (`/`) with Option A nav cards (My Project, New Project, Shop)
 - [x] Public FAQ page (`/faq`) — workflow help migrated from former landing capability strip
 - [x] Vercel Web Analytics + Speed Insights (`@vercel/analytics`, `@vercel/speed-insights`) with intake funnel custom events
+- [x] Public window decal designer at `/tools/window-decal` — client-side only (no upload, storage, API, or env vars). Approximate vehicle glass in `web/src/lib/window-decal/vehicles.ts`. Default color routing (pending owner confirmation): single-color → cut vinyl, multi-color → needs review, in `production-routing.ts`.
 
 ### API
 

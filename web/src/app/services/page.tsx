@@ -78,13 +78,24 @@ export default async function ServicesPage() {
                       <p>{summary}</p>
                       <p>{details}</p>
                     </div>
-                    <Link
-                      href={intakeDetailsHref(intakeCategory, intakeKind)}
-                      className="ws-focus-ring mt-5 inline-flex items-center gap-1.5 rounded-xl border border-[color:var(--border-default)] px-4 py-2 text-sm font-medium text-text-primary transition hover:border-[color:var(--brand-primary)] hover:text-[color:var(--brand-primary)]"
-                    >
-                      Get started
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Link>
+                    <div className="mt-5 flex flex-wrap gap-3">
+                      <Link
+                        href={intakeDetailsHref(intakeCategory, intakeKind)}
+                        className="ws-focus-ring inline-flex items-center gap-1.5 rounded-xl border border-[color:var(--border-default)] px-4 py-2 text-sm font-medium text-text-primary transition hover:border-[color:var(--brand-primary)] hover:text-[color:var(--brand-primary)]"
+                      >
+                        Get started
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Link>
+                      {id === "vinyl-decals" ? (
+                        <Link
+                          href="/tools/window-decal"
+                          className="ws-focus-ring inline-flex items-center gap-1.5 rounded-xl border border-[color:var(--border-default)] px-4 py-2 text-sm font-medium text-text-primary transition hover:border-[color:var(--brand-primary)] hover:text-[color:var(--brand-primary)]"
+                        >
+                          Size a window decal
+                          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Link>
+                      ) : null}
+                    </div>
                   </div>
                 </div>
               </article>

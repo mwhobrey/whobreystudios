@@ -278,6 +278,18 @@ flowchart TB
 
 ---
 
+## Client-side tools
+
+Public tools that never touch the server, the database, or object storage. They are React client components plus pure functions under `web/src/lib/`. No API route, env var, or secret.
+
+| Tool | Route | Notes |
+|------|-------|-------|
+| Window decal designer | `/tools/window-decal` | Browser-only placement on representative vehicle glass, production size and offsets, and client-side color classification. Files stay in the browser. |
+
+Vehicle glass sizes live in `web/src/lib/window-decal/vehicles.ts`. Production-path routing (single-color → cut vinyl, multi-color → needs review; pending owner confirmation) lives only in `web/src/lib/window-decal/production-routing.ts`.
+
+---
+
 ## Deferred architecture (phase 2+)
 
 | Item | Linear / doc | Notes |
