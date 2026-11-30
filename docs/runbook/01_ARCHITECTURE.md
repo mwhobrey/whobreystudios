@@ -229,7 +229,7 @@ Multiple versions per project; UI uses latest via `getLatestQuoteForProject`.
 | Endpoint | Caller | Auth |
 |----------|--------|------|
 | `POST /api/webhooks/stripe` | Stripe | Signature verification (`STRIPE_WEBHOOK_SECRET`) |
-| `GET` or `POST /api/cron/email-outbox` | GitHub Actions (`.github/workflows/email-outbox.yml`) | `Authorization: Bearer $CRON_SECRET`. Unset, missing, or wrong secret is 401. |
+| `GET` or `POST /api/cron/email-outbox` | GitHub Actions (`.github/workflows/email-outbox.yml`) | `Authorization: Bearer $CRON_SECRET`. Unset, missing, or wrong secret is 401. Default drain URL is `https://whobreystudios.com/api/cron/email-outbox`. |
 | `GET /api/admin/projects` | Bot with `PROJECTS_FEED_TOKEN` | `Authorization: Bearer $PROJECTS_FEED_TOKEN`. No session. Projects with `createdAt` strictly after `since`, newest first. |
 | `GET /api/admin/projects/:id` | Bot with `PROJECTS_FEED_TOKEN` | Same bearer token. One project, or 404. |
 

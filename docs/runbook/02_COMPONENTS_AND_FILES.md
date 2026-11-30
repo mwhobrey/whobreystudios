@@ -193,7 +193,7 @@ Auth.js providers, callbacks, adapter wiring. **Feature code must not import fro
 | `web/eslint.config.mjs` | ESLint (Next.js preset) |
 | `web/postcss.config.mjs` | Tailwind v4 |
 | `web/vercel.json` | Vercel deployment config (no crons — Hobby is daily-only; the outbox drain is GitHub Actions) |
-| `.github/workflows/email-outbox.yml` | Every 5 minutes, POST production `/api/cron/email-outbox` with `CRON_SECRET` |
+| `.github/workflows/email-outbox.yml` | Every 5 minutes, POST `https://whobreystudios.com/api/cron/email-outbox` with `CRON_SECRET` |
 | `web/prisma/schema.prisma` | Database schema |
 | `docker-compose.yml` | Local Postgres credentials (match `DATABASE_URL`) |
 

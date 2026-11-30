@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderProjectCreatedEmail, type ProjectIntakeEmailDetails } from "./project-created-content";
 
-const ADMIN_URL = "https://demo.whobreystudios.llc/admin/projects/clh3am4n00000qwer1234abcd?x=1&y=2";
+const ADMIN_URL = "https://whobreystudios.com/admin/projects/clh3am4n00000qwer1234abcd?x=1&y=2";
 const EVIL = `"><img src=x onerror=alert(1)> & '`;
 
 function intake(overrides: Partial<ProjectIntakeEmailDetails> = {}): ProjectIntakeEmailDetails {
@@ -46,7 +46,7 @@ describe("project created email", () => {
     assert.equal(rendered.html.includes("Logo & Brand Systems"), false);
     assert.match(rendered.html, /View in admin/);
     assert.equal(rendered.text.includes(`Open in admin: ${ADMIN_URL}`), true);
-    assert.equal(rendered.html.includes("href=\"https://demo.whobreystudios.llc/admin/projects/clh3am4n00000qwer1234abcd?x=1&amp;y=2\""), true);
+    assert.equal(rendered.html.includes("href=\"https://whobreystudios.com/admin/projects/clh3am4n00000qwer1234abcd?x=1&amp;y=2\""), true);
   });
 
   it("HTML-escapes every user-provided value and keeps the plain-text part readable", () => {

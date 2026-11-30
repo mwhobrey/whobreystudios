@@ -32,7 +32,7 @@ jobs:
             echo "CRON_SECRET GitHub Actions secret is not set."
             exit 1
           fi
-          url="${EMAIL_OUTBOX_URL:-https://demo.whobreystudios.llc/api/cron/email-outbox}"
+          url="${EMAIL_OUTBOX_URL:-https://whobreystudios.com/api/cron/email-outbox}"
           case "${url}" in
             https://*) ;;
             *)

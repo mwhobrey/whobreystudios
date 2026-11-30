@@ -153,7 +153,7 @@ npm run verify:critical-path    # Automated smoke checks only
 | **Env vars** | Vercel dashboard — see `web/.env.example` and `docs/demo-deployment-runbook.md` |
 | **File storage (prod)** | `STORAGE_PROVIDER=r2` + Cloudflare credentials |
 | **Stripe webhooks** | Dashboard or Stripe CLI → `POST /api/webhooks/stripe` |
-| **Email cron** | GitHub Actions every 5 minutes → `POST /api/cron/email-outbox` with `CRON_SECRET`. Vercel Hobby cron cannot run that often, so `web/vercel.json` has no crons. |
+| **Email cron** | GitHub Actions every 5 minutes → `POST https://whobreystudios.com/api/cron/email-outbox` with `CRON_SECRET`. Vercel Hobby cron cannot run that often, so `web/vercel.json` has no crons. Email links use `AUTH_URL`. |
 
 Full step-by-step: **`docs/demo-deployment-runbook.md`**.
 

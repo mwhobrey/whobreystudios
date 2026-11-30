@@ -102,7 +102,7 @@ _Last reviewed: 2026-11-30_
 - [x] REST endpoints for projects, files, notifications, checkout
 - [x] Read-only bot feed: `GET /api/admin/projects?since=` and `GET /api/admin/projects/:id`, bearer `PROJECTS_FEED_TOKEN` only (no session, no CORS, `Cache-Control: no-store`). The list is projects whose **`createdAt` is after `since`**, newest first, limit 50 (max 100) with a cursor. File metadata only — this repo has no S3 signing helper, so there are no download URLs.
 - [x] Stripe webhook + email cron endpoints
-- [x] GitHub Actions workflow (`.github/workflows/email-outbox.yml`) POSTs production `/api/cron/email-outbox` every 5 minutes. It does not run until the workflow is on `main` and `CRON_SECRET` is set as a GitHub Actions secret.
+- [x] GitHub Actions workflow (`.github/workflows/email-outbox.yml`) POSTs `https://whobreystudios.com/api/cron/email-outbox` every 5 minutes. It does not run until the workflow is on `main` and `CRON_SECRET` is set as a GitHub Actions secret. Email links use `AUTH_URL` (`NEXTAUTH_URL` if that is unset), not a hardcoded host.
 
 ### DevOps & tooling
 

@@ -98,7 +98,7 @@ Set these in Vercel Project Settings -> Environment Variables (Production):
 |---|---|---|---|
 | `DATABASE_URL` | yes | `postgresql://...` | Neon project connection string (pooled) |
 | `AUTH_SECRET` | yes | 64+ random chars | Generate locally (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`) |
-| `AUTH_URL` | yes | `https://demo.clientdomain.com` | Final production URL |
+| `AUTH_URL` | yes | `https://whobreystudios.com` | Public origin. Email admin links are `${AUTH_URL}/admin/projects/:id` (`NEXTAUTH_URL` only if `AUTH_URL` is unset). No `NEXT_PUBLIC_APP_URL`. |
 | `MAX_UPLOAD_BYTES` | optional | `52428800` | Keep default or raise/lower |
 | `STORAGE_PROVIDER` | yes | `r2` | Explicitly set to R2 in production |
 | `STORAGE_BUCKET` | yes | `whobrey-demo-files` | Cloudflare R2 bucket name |
@@ -158,7 +158,8 @@ Notes:
    - **Vercel Hobby:** built-in Cron is limited to **once per day** (no `*/5` schedules). We do **not** ship a Vercel cron in `web/vercel.json` for that reason. A daily cron would leave a request sitting until the next day.
    - **Shipped drain:** `.github/workflows/email-outbox.yml` runs every 5 minutes (`*/5 * * * *`) and POSTs the production URL. This repo is public, so those minutes are not billed. The schedule runs only after the workflow file is on `main`.
      - GitHub Actions secret `CRON_SECRET` — the same value as Vercel Production.
-     - Optional GitHub Actions secret `EMAIL_OUTBOX_URL` — defaults to `https://demo.whobreystudios.llc/api/cron/email-outbox`. Set it when the production host differs.
+     - Optional GitHub Actions secret `EMAIL_OUTBOX_URL` — defaults to `https://whobreystudios.com/api/cron/email-outbox`. Set it only when the drain should hit a different host.
+     - The new-request email's admin link is not hardcoded. `getAppBaseUrl()` in `web/src/lib/email/urls.ts` uses `AUTH_URL`, then `NEXTAUTH_URL`. Production `AUTH_URL` must be `https://whobreystudios.com`.
      - After the secrets exist, run the workflow once with **workflow_dispatch** to drain anything already pending (including a request that was queued while nothing was calling the route).
    - **Vercel Pro alternative:** `"crons": [{ "path": "/api/cron/email-outbox", "schedule": "*/5 * * * *" }]` in `web/vercel.json`. Not used here, because Hobby would reject that schedule.
    - **Fallback:** [cron-job.org](https://cron-job.org) can hit the same URL every 5 minutes with the Bearer header if Actions is unavailable.
