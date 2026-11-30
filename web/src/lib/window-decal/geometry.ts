@@ -85,13 +85,18 @@ export function clamp(value: number, min: number, max: number): number {
  * Shrink a decal until the shorter side fits the cutter and the longer side
  * fits a vinyl roll. With `lockAspect`, both sides scale together.
  */
+function finiteInches(value: number): number {
+  if (!Number.isFinite(value) || value < 0) return 0;
+  return value;
+}
+
 export function clampSizeToProduction(
   widthIn: number,
   heightIn: number,
   lockAspect: boolean,
 ): { widthIn: number; heightIn: number } {
-  let width = Math.max(0, widthIn);
-  let height = Math.max(0, heightIn);
+  let width = finiteInches(widthIn);
+  let height = finiteInches(heightIn);
   if (lockAspect) {
     const aspect = height > 0 ? width / height : 1;
     if (!Number.isFinite(aspect) || aspect <= 0) {
@@ -106,9 +111,14 @@ export function clampSizeToProduction(
       width *= scale;
       height *= scale;
       if (width < MIN_DECAL_INCHES || height < MIN_DECAL_INCHES) {
-        const grow = Math.max(MIN_DECAL_INCHES / Math.max(width, 1e-6), MIN_DECAL_INCHES / Math.max(height, 1e-6));
-        width *= grow;
-        height *= grow;
+        if (width <= 0 || height <= 0) {
+          width = MIN_DECAL_INCHES;
+          height = MIN_DECAL_INCHES;
+        } else {
+          const grow = Math.max(MIN_DECAL_INCHES / width, MIN_DECAL_INCHES / height);
+          width *= grow;
+          height *= grow;
+        }
       }
     }
   } else {

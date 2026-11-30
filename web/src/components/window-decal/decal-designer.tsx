@@ -6,9 +6,20 @@ import { Copy, Download, Lock, LockOpen, RotateCcw, Upload } from "lucide-react"
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { AppButton } from "@/components/ui/app-button";
 import { DECAL_ACCENT } from "@/lib/window-decal/accent";
-import { inchesToCm, initialDecalRect, fitExistingDecal, fillWindowDecal, resizeAboutCenter, decalOverhangs, type DecalRect } from "@/lib/window-decal/geometry";
-import { DECAL_LIMITS } from "@/lib/window-decal/limits";
-import { classIdForBody, lookupModelGlass, type ModelGlassRecord } from "@/lib/window-decal/model-glass";
+import { inchesToCm, initialDecalRect, fillWindowDecal, resizeAboutCenter, decalOverhangs, type DecalRect } from "@/lib/window-decal/geometry";
+import { DECAL_LIMITS, productionLimitMessage } from "@/lib/window-decal/limits";
+import {
+  EMPTY_OPENING,
+  NO_VERIFIED_SIZE_NOTE,
+  VERIFIED_GLASS,
+  editOpening,
+  fieldsFromVerified,
+  glassWindowLabel,
+  matchVerifiedGlass,
+  openingAfterDecode,
+  type GlassEntry,
+  type OpeningFields,
+} from "@/lib/window-decal/glass-data";
 import { validateVin } from "@/lib/window-decal/vin";
 import { decodeVinWithVpic } from "@/lib/window-decal/vpic";
 import { loadArtworkFromFile, type ColorLayer, type LoadedArtwork } from "@/lib/window-decal/load-artwork";
@@ -16,10 +27,8 @@ import { ROUTING_ASSUMPTION, routeProduction } from "@/lib/window-decal/producti
 import { buildProductionSpec, formatProductionSpecJson, formatProductionSpecText } from "@/lib/window-decal/spec";
 import {
   VEHICLES,
-  WINDOW_MEASUREMENT_NOTE,
   getVehicle,
   getVehicleWindow,
-  type VehicleDefinition,
   type VehicleWindow,
 } from "@/lib/window-decal/vehicles";
 import { cx } from "@/lib/ui";
@@ -38,21 +47,9 @@ type VinLookup =
       make: string;
       model: string;
       bodyClass: string;
-      classId: ReturnType<typeof classIdForBody>;
-      record: ModelGlassRecord | null;
+      matches: GlassEntry[];
       warning: string | null;
     };
-
-function withModelSizes(vehicle: VehicleDefinition, record: ModelGlassRecord | null): VehicleDefinition {
-  if (!record) return vehicle;
-  return {
-    ...vehicle,
-    windows: vehicle.windows.map((entry) => {
-      const sized = record.windows.find((window) => window.id === entry.id);
-      return sized ? { ...entry, widthIn: sized.widthIn, heightIn: sized.heightIn } : entry;
-    }),
-  };
-}
 
 function formatIn(value: number): string {
   return value.toFixed(2);
@@ -108,16 +105,24 @@ export function DecalDesigner() {
   const stageRef = useRef<HTMLElement>(null);
   const [vinInput, setVinInput] = useState("");
   const [vinLookup, setVinLookup] = useState<VinLookup>({ status: "idle" });
+  const [opening, setOpening] = useState<OpeningFields>(EMPTY_OPENING);
 
-  const baseVehicle = getVehicle(vehicleId) ?? initialVehicle;
-  const modelRecord =
-    vinLookup.status === "ready" && vinLookup.classId === baseVehicle.id ? vinLookup.record : null;
-  const vehicle = withModelSizes(baseVehicle, modelRecord);
+  const vehicle = getVehicle(vehicleId) ?? initialVehicle;
   const selectedWindow = getVehicleWindow(vehicle, windowId) ?? vehicle.windows[0]!;
-  const dimensionSource = modelRecord
-    ? `Model table · ${modelRecord.source} · ${modelRecord.confidence}`
-    : `Class approximation · ${vehicle.label}`;
-  const glass = { widthIn: selectedWindow.widthIn, heightIn: selectedWindow.heightIn };
+  const openingWidth = Number(opening.widthIn);
+  const openingHeight = Number(opening.heightIn);
+  const glass =
+    Number.isFinite(openingWidth) &&
+    openingWidth > 0 &&
+    Number.isFinite(openingHeight) &&
+    openingHeight > 0
+      ? { widthIn: openingWidth, heightIn: openingHeight }
+      : null;
+  const dimensionSource = opening.source
+    ? `Verified source · ${opening.source}${opening.partNumber ? ` · ${opening.partNumber}` : ""}`
+    : glass
+      ? "Manual entry"
+      : "No size entered";
   const route = artwork ? routeProduction(artwork.classification.kind) : null;
 
   useEffect(() => {
@@ -140,28 +145,29 @@ export function DecalDesigner() {
     return () => window.clearTimeout(timer);
   }, [copied]);
 
-  function placeOn(next: VehicleWindow, current = decal) {
-    if (!artwork) return;
-    const box = { widthIn: next.widthIn, heightIn: next.heightIn };
-    setDecal(current ? fitExistingDecal(box, current, lockAspect) : initialDecalRect(box, artwork.aspect));
-    setWidthDraft(null);
-    setHeightDraft(null);
-  }
-
   function selectVehicle(nextId: string) {
     const next = getVehicle(nextId);
     if (!next) return;
     const nextWindow = getVehicleWindow(next, windowId) ?? next.windows[0]!;
     setVehicleId(next.id);
     setWindowId(nextWindow.id);
-    placeOn(nextWindow);
   }
 
   function selectWindow(nextWindowId: string) {
     const nextWindow = getVehicleWindow(vehicle, nextWindowId);
     if (!nextWindow) return;
     setWindowId(nextWindow.id);
-    placeOn(nextWindow);
+  }
+
+  function chooseVerified(entry: GlassEntry) {
+    const next = fieldsFromVerified(entry);
+    setOpening(next);
+    setError(
+      productionLimitMessage(entry.widthIn, entry.heightIn, {
+        widthIn: Number(next.widthIn),
+        heightIn: Number(next.heightIn),
+      }),
+    );
   }
 
   async function acceptFile(file: File | undefined) {
@@ -182,7 +188,7 @@ export function DecalDesigner() {
       return;
     }
     setArtwork(result.artwork);
-    setDecal(initialDecalRect(glass, result.artwork.aspect));
+    setDecal(glass ? initialDecalRect(glass, result.artwork.aspect) : null);
     setWidthDraft(null);
     setHeightDraft(null);
     if (window.matchMedia("(max-width: 1023px)").matches) {
@@ -206,28 +212,26 @@ export function DecalDesigner() {
       return;
     }
     const { vehicle: decodedVehicle } = decoded;
-    const classId = classIdForBody(decodedVehicle.bodyClass);
-    const record = lookupModelGlass({
+    const matches = matchVerifiedGlass(VERIFIED_GLASS, {
       year: decodedVehicle.year,
       make: decodedVehicle.make,
       model: decodedVehicle.model,
-      bodyClass: decodedVehicle.bodyClass,
+      body: decodedVehicle.bodyClass,
     });
     const warning =
       decodedVehicle.errorText && !decodedVehicle.errorText.startsWith("0 ")
         ? decodedVehicle.errorText
         : null;
+    setOpening((current) => openingAfterDecode(current, matches));
     setVinLookup({
       status: "ready",
       year: decodedVehicle.year,
       make: decodedVehicle.make,
       model: decodedVehicle.model,
       bodyClass: decodedVehicle.bodyClass,
-      classId,
-      record,
+      matches,
       warning,
     });
-    if (classId) selectVehicle(classId);
   }
 
   function clearArtwork() {
@@ -240,17 +244,33 @@ export function DecalDesigner() {
   }
 
   function resetPlacement() {
-    if (!artwork) return;
+    if (!artwork || !glass) return;
     setDecal(initialDecalRect(glass, artwork.aspect));
     setWidthDraft(null);
     setHeightDraft(null);
   }
 
+  function applySize(requestedWidth: number, requestedHeight: number, next: DecalRect) {
+    setDecal(next);
+    setError(productionLimitMessage(requestedWidth, requestedHeight, next));
+  }
+
   function commitSize(edited: "width" | "height", raw: string) {
-    if (!decal) return;
+    if (!decal || !glass) return;
     const value = Number(raw);
     if (!Number.isFinite(value) || value <= 0) return;
-    setDecal(
+    const requestedWidth = edited === "width" ? value : decal.widthIn;
+    const requestedHeight = edited === "height" ? value : decal.heightIn;
+    let intendedWidth = requestedWidth;
+    let intendedHeight = requestedHeight;
+    if (lockAspect && decal.heightIn > 0) {
+      const aspect = decal.widthIn / decal.heightIn;
+      if (edited === "width") intendedHeight = value / aspect;
+      else intendedWidth = value * aspect;
+    }
+    applySize(
+      intendedWidth,
+      intendedHeight,
       resizeAboutCenter({
         glass,
         decal,
@@ -261,7 +281,7 @@ export function DecalDesigner() {
   }
 
   function makeSpec() {
-    if (!artwork || !decal) return null;
+    if (!artwork || !decal || !glass) return null;
     return buildProductionSpec({
       generatedAt: new Date().toISOString(),
       sourceFileName: artwork.filename,
@@ -318,7 +338,7 @@ export function DecalDesigner() {
   }
 
   return (
-    <div className="space-y-6" style={rootStyle}>
+    <div className="min-w-0 space-y-6 overflow-x-hidden" style={rootStyle}>
       <div
         className={cx(
           "ws-glass flex items-center gap-3 rounded-2xl border border-dashed px-3 py-2",
@@ -337,8 +357,10 @@ export function DecalDesigner() {
       >
         <input
           ref={fileRef}
+          id="decal-file"
           type="file"
           accept="image/png,image/jpeg,image/webp,image/svg+xml,.png,.jpg,.jpeg,.webp,.svg"
+          aria-label="Upload decal artwork. PNG, JPG, SVG, or WebP, up to 10 megabytes."
           className="sr-only"
           disabled={busy}
           onChange={(event) => {
@@ -361,6 +383,7 @@ export function DecalDesigner() {
             </div>
             <button
               type="button"
+              aria-label={`Replace ${artwork.filename}`}
               className="ws-focus-ring rounded-lg px-2 py-1 text-sm font-medium text-[color:var(--decal-accent)]"
               onClick={() => fileRef.current?.click()}
             >
@@ -368,6 +391,7 @@ export function DecalDesigner() {
             </button>
             <button
               type="button"
+              aria-label={`Remove ${artwork.filename}`}
               className="ws-focus-ring rounded-lg px-2 py-1 text-sm font-medium text-text-muted hover:text-text-primary"
               onClick={clearArtwork}
             >
@@ -377,6 +401,7 @@ export function DecalDesigner() {
         ) : (
           <button
             type="button"
+            aria-label="Upload artwork. PNG, JPG, SVG, or WebP, up to 10 megabytes."
             className="ws-focus-ring flex min-w-0 flex-1 items-center gap-3 rounded-xl py-1 text-left"
             onClick={() => fileRef.current?.click()}
           >
@@ -400,8 +425,8 @@ export function DecalDesigner() {
 
       {error ? <AlertBanner tone="error">{error}</AlertBanner> : null}
 
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-      <section className="ws-glass rounded-2xl p-4 sm:p-6 lg:col-start-1" aria-labelledby="vehicle-heading">
+      <div className="grid min-w-0 items-start gap-6 lg:grid-cols-2">
+      <section className="ws-glass min-w-0 rounded-2xl p-4 sm:p-6 lg:col-start-1" aria-labelledby="vehicle-heading">
         <h2 id="vehicle-heading" className="text-lg font-semibold text-text-primary">
           Vehicle
         </h2>
@@ -422,14 +447,21 @@ export function DecalDesigner() {
               autoCorrect="off"
               spellCheck={false}
               maxLength={20}
+              inputMode="text"
               placeholder="17 characters"
-              aria-describedby="vin-note"
-              className="ws-input ws-focus-ring mt-1 w-full font-mono uppercase"
+              aria-invalid={vinLookup.status === "invalid"}
+              aria-describedby={
+                vinLookup.status === "invalid" || vinLookup.status === "error"
+                  ? "vin-note vin-error"
+                  : "vin-note"
+              }
+              className="ws-input ws-focus-ring mt-1 w-full min-w-0 font-mono uppercase"
             />
           </label>
           <button
             type="submit"
-            className="ws-focus-ring rounded-lg px-3 py-2 text-sm font-medium text-[color:var(--brand-on-primary)]"
+            aria-label="Look up this VIN"
+            className="ws-focus-ring shrink-0 rounded-lg px-3 py-2 text-sm font-medium text-[color:var(--brand-on-primary)]"
             style={{ backgroundColor: DECAL_ACCENT }}
             disabled={vinLookup.status === "loading"}
           >
@@ -437,15 +469,71 @@ export function DecalDesigner() {
           </button>
         </form>
         <p id="vin-note" className="mt-2 text-xs leading-relaxed text-text-faint">
-          {vinLookup.status === "invalid" || vinLookup.status === "error"
-            ? vinLookup.message
-            : vinLookup.status === "ready"
-              ? `${vinLookup.year} ${vinLookup.make} ${vinLookup.model}${vinLookup.bodyClass ? ` · ${vinLookup.bodyClass}` : ""}`
-              : "Optional. A VIN looks up the year, make, and model. Window sizes still need a check on the vehicle."}
-          {vinLookup.status === "ready" && vinLookup.warning ? ` ${vinLookup.warning}` : ""}
+          Optional. A VIN looks up the year, make, and model. Window sizes still need a check on the vehicle.
         </p>
+        {vinLookup.status === "invalid" || vinLookup.status === "error" ? (
+          <p id="vin-error" role="alert" className="mt-2 text-sm font-medium text-[color:var(--status-danger-fg)]">
+            {vinLookup.message}
+          </p>
+        ) : vinLookup.status === "ready" ? (
+          <p className="mt-2 text-sm text-text-primary" role="status">
+            {vinLookup.year} {vinLookup.make} {vinLookup.model}
+            {vinLookup.bodyClass ? ` · ${vinLookup.bodyClass}` : ""}
+            {vinLookup.warning ? ` ${vinLookup.warning}` : ""}
+          </p>
+        ) : null}
+        {vinLookup.status === "ready" && vinLookup.matches.length === 0 ? (
+          <p className="mt-2 text-sm text-text-primary" role="status">
+            {NO_VERIFIED_SIZE_NOTE}
+          </p>
+        ) : null}
+        {vinLookup.status === "ready" && vinLookup.matches.length > 0 ? (
+          <div className="mt-3">
+            <p className="text-sm font-medium text-text-primary">Verified windows</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {vinLookup.matches.map((entry) => (
+                <button
+                  key={`${entry.window}-${entry.partNumber ?? entry.source}`}
+                  type="button"
+                  className="ws-focus-ring rounded-lg border border-[color:var(--border-default)] px-3 py-2 text-left text-sm"
+                  onClick={() => chooseVerified(entry)}
+                >
+                  {glassWindowLabel(entry.window)}
+                  <span className="mt-1 block text-xs text-text-faint">
+                    {entry.widthIn} × {entry.heightIn} in
+                    {entry.partNumber ? ` · ${entry.partNumber}` : ""}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <label className="block min-w-0 text-xs text-text-faint">
+            Opening width (in)
+            <input
+              className="ws-input ws-focus-ring mt-1 w-full min-w-0"
+              aria-label="Opening width in inches"
+              inputMode="decimal"
+              value={opening.widthIn}
+              onChange={(event) => setOpening(editOpening(opening, "widthIn", event.target.value))}
+            />
+          </label>
+          <label className="block min-w-0 text-xs text-text-faint">
+            Opening height (in)
+            <input
+              className="ws-input ws-focus-ring mt-1 w-full min-w-0"
+              aria-label="Opening height in inches"
+              inputMode="decimal"
+              value={opening.heightIn}
+              onChange={(event) => setOpening(editOpening(opening, "heightIn", event.target.value))}
+            />
+          </label>
+        </div>
         <p className="mt-2 text-xs leading-relaxed text-text-muted">
-          Sizes in use: {dimensionSource}. Confirm on the vehicle before cutting.
+          {opening.source
+            ? `Verified source: ${opening.source}${opening.partNumber ? `. Part ${opening.partNumber}.` : "."} Confirm on the vehicle before cutting.`
+            : "Measure your glass before ordering. Nothing is filled in until you type a size or choose a verified window."}
         </p>
         <div className="mt-4 flex flex-wrap gap-2" role="radiogroup" aria-label="Vehicle type">
           {VEHICLES.map((entry) => {
@@ -495,9 +583,6 @@ export function DecalDesigner() {
               >
                 <WindowThumb glass={entry} selected={selected} />
                 <span className="mt-2 block text-sm font-medium text-text-primary">{entry.label}</span>
-                <span className="ws-mono mt-1 block text-[11px] text-text-faint">
-                  {formatIn(entry.widthIn)} × {formatIn(entry.heightIn)} in
-                </span>
               </button>
             );
           })}
@@ -505,7 +590,9 @@ export function DecalDesigner() {
         {selectedWindow.note ? (
           <p className="mt-3 text-sm text-text-muted">{selectedWindow.note}</p>
         ) : null}
-        <p className="mt-3 text-xs leading-relaxed text-text-faint">{WINDOW_MEASUREMENT_NOTE}</p>
+        <p className="mt-3 text-xs leading-relaxed text-text-faint">
+          The outline is only a shape. The opening size is what you type, or a verified record.
+        </p>
       </section>
 
         <section
@@ -522,7 +609,7 @@ export function DecalDesigner() {
               <label className="inline-flex items-center gap-2 text-sm text-text-secondary">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 accent-[color:var(--decal-accent)]"
+                  className="ws-focus-ring h-4 w-4 accent-[color:var(--decal-accent)]"
                   checked={lockAspect}
                   onChange={(event) => setLockAspect(event.target.checked)}
                 />
@@ -537,9 +624,21 @@ export function DecalDesigner() {
                 type="button"
                 variant="ghost"
                 size="sm"
+                aria-label="Fill the window opening with the decal"
                 onClick={() => {
-                  if (!decal) return;
-                  setDecal(fillWindowDecal(glass, decal, lockAspect));
+                  if (!decal || !glass) return;
+                  const aspect = decal.heightIn > 0 ? decal.widthIn / decal.heightIn : 1;
+                  let requestedWidth = glass.widthIn;
+                  let requestedHeight = glass.heightIn;
+                  if (lockAspect) {
+                    requestedHeight = requestedWidth / aspect;
+                    if (requestedHeight < glass.heightIn) {
+                      requestedHeight = glass.heightIn;
+                      requestedWidth = requestedHeight * aspect;
+                    }
+                  }
+                  const next = fillWindowDecal(glass, decal, lockAspect);
+                  applySize(requestedWidth, requestedHeight, next);
                   setWidthDraft(null);
                   setHeightDraft(null);
                 }}
@@ -551,6 +650,7 @@ export function DecalDesigner() {
                 type="button"
                 variant="ghost"
                 size="sm"
+                aria-label="Reset decal placement"
                 onClick={resetPlacement}
                 disabled={!artwork}
                 iconLeft={<RotateCcw className="h-3.5 w-3.5" />}
@@ -560,11 +660,12 @@ export function DecalDesigner() {
             </div>
           </div>
 
+          {glass ? (
           <WindowStage
-            key={`${vehicle.id}:${selectedWindow.id}`}
+            key={`${vehicle.id}:${selectedWindow.id}:${glass.widthIn}:${glass.heightIn}`}
             label={`${vehicle.label} ${selectedWindow.label}`}
-            widthIn={selectedWindow.widthIn}
-            heightIn={selectedWindow.heightIn}
+            widthIn={glass.widthIn}
+            heightIn={glass.heightIn}
             outline={selectedWindow.outline}
             decal={artwork ? decal : null}
             imageUrl={artwork?.objectUrl ?? null}
@@ -575,6 +676,11 @@ export function DecalDesigner() {
               setHeightDraft(null);
             }}
           />
+          ) : (
+            <p className="rounded-xl border border-dashed border-[color:var(--border-default)] px-4 py-10 text-center text-sm text-text-muted">
+              Enter the opening width and height, or choose a verified window, before placing a decal.
+            </p>
+          )}
 
           <p className="mt-3 text-center text-sm text-text-muted">
             {decal && artwork ? (
@@ -592,10 +698,12 @@ export function DecalDesigner() {
             )}
           </p>
           <p className="mt-1 text-center text-xs text-text-faint">
-            Window opening {formatIn(selectedWindow.widthIn)} × {formatIn(selectedWindow.heightIn)} in,
-            approximate. Arrow keys nudge a selected decal. Shorter side max {DECAL_LIMITS.maxCutAcrossIn} in
-            across the cutter. Longer side max {DECAL_LIMITS.rollLengthFeet} ft.
-            {decal && decalOverhangs(glass, decal) ? " This decal overhangs the opening." : ""}
+            {glass
+              ? `Window opening ${formatIn(glass.widthIn)} × ${formatIn(glass.heightIn)} in. ${dimensionSource}.`
+              : "No opening size yet."}{" "}
+            Arrow keys nudge a selected decal. Shorter side max {DECAL_LIMITS.maxCutAcrossIn} in across the
+            cutter. Longer side max {DECAL_LIMITS.rollLengthFeet} ft.
+            {glass && decal && decalOverhangs(glass, decal) ? " This decal overhangs the opening." : ""}
           </p>
         </section>
 
@@ -603,13 +711,14 @@ export function DecalDesigner() {
           <h2 id="spec-heading" className="text-lg font-semibold text-text-primary">
             Production spec
           </h2>
-          {decal && artwork ? (
+          {decal && artwork && glass ? (
             <div className="mt-4 space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <label className="block text-xs text-text-faint">
                   Width (in)
                   <input
-                    className="ws-input mt-1"
+                    className="ws-input ws-focus-ring mt-1 w-full min-w-0"
+                    aria-label="Decal width in inches"
                     inputMode="decimal"
                     value={widthDraft ?? formatIn(decal.widthIn)}
                     onFocus={() => setWidthDraft(formatIn(decal.widthIn))}
@@ -623,7 +732,8 @@ export function DecalDesigner() {
                 <label className="block text-xs text-text-faint">
                   Height (in)
                   <input
-                    className="ws-input mt-1"
+                    className="ws-input ws-focus-ring mt-1 w-full min-w-0"
+                    aria-label="Decal height in inches"
                     inputMode="decimal"
                     value={heightDraft ?? formatIn(decal.heightIn)}
                     onFocus={() => setHeightDraft(formatIn(decal.heightIn))}
@@ -697,9 +807,7 @@ export function DecalDesigner() {
             </div>
           ) : (
             <p className="mt-3 text-sm text-text-muted">
-              Window opening {formatIn(selectedWindow.widthIn)} × {formatIn(selectedWindow.heightIn)} in
-              ({formatIn(inchesToCm(selectedWindow.widthIn))} × {formatIn(inchesToCm(selectedWindow.heightIn))} cm).
-              Upload artwork to measure the decal.
+              Enter an opening size, then upload artwork to measure the decal.
             </p>
           )}
         </section>

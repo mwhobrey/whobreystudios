@@ -29,3 +29,25 @@ export const DECAL_LIMITS = {
   rollLengthFeet: 150,
   rollLengthYards: 50,
 } as const;
+
+/** Message when a requested size had to be reduced to the cutter or the roll. */
+export function productionLimitMessage(
+  requestedWidthIn: number,
+  requestedHeightIn: number,
+  result: { widthIn: number; heightIn: number },
+): string | null {
+  if (!Number.isFinite(requestedWidthIn) || !Number.isFinite(requestedHeightIn)) return null;
+  if (requestedWidthIn <= 0 || requestedHeightIn <= 0) return null;
+  const reduced =
+    result.widthIn + 1e-6 < requestedWidthIn || result.heightIn + 1e-6 < requestedHeightIn;
+  if (!reduced) return null;
+  const shorter = Math.min(requestedWidthIn, requestedHeightIn);
+  const longer = Math.max(requestedWidthIn, requestedHeightIn);
+  if (shorter > DECAL_LIMITS.maxCutAcrossIn) {
+    return `That decal is too large for the cutter. The shorter side can be at most ${DECAL_LIMITS.maxCutAcrossIn.toFixed(2)} inches, so the size was reduced.`;
+  }
+  if (longer > DECAL_LIMITS.maxRollLengthIn) {
+    return `That decal is longer than a ${DECAL_LIMITS.rollLengthFeet} foot vinyl roll, so the size was reduced.`;
+  }
+  return "That size is larger than this cutter can produce, so it was reduced.";
+}

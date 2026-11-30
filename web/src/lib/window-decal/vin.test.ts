@@ -11,15 +11,32 @@ describe("VIN validation", () => {
     assert.equal(spaced.ok, true);
   });
 
-  it("rejects I, O, Q, the wrong length, and a bad check digit", () => {
-    const short = validateVin("1HGCM82633A00435");
-    assert.equal(short.ok, false);
-    if (!short.ok) assert.match(short.message, /17/);
-    const letter = validateVin("1HGCM826I3A004352");
-    assert.equal(letter.ok, false);
-    if (!letter.ok) assert.match(letter.message, /I, O, or Q/);
+  it("accepts lowercase and returns the normalized VIN", () => {
+    const result = validateVin("1hgcm82633a004352");
+    assert.equal(result.ok, true);
+    if (result.ok) assert.equal(result.vin, "1HGCM82633A004352");
+  });
+
+  it("requires exactly 17 characters", () => {
+    for (const raw of ["", "1HGCM82633A00435", "1HGCM82633A0043522"]) {
+      const result = validateVin(raw);
+      assert.equal(result.ok, false);
+      if (!result.ok) assert.match(result.message, /17/);
+    }
+  });
+
+  it("rejects I, O, and Q", () => {
+    for (const raw of ["1HGCM826I3A004352", "1HGCM826O3A004352", "1HGCM826Q3A004352"]) {
+      const result = validateVin(raw);
+      assert.equal(result.ok, false);
+      if (!result.ok) assert.match(result.message, /I, O, or Q/);
+    }
+  });
+
+  it("rejects a 17-character VIN whose check digit does not match", () => {
     const bad = validateVin("1HGCM82633A004353");
     assert.equal(bad.ok, false);
     if (!bad.ok) assert.match(bad.message, /check digit/);
+    assert.notEqual(vinCheckDigit("1HGCM82633A004353"), "3");
   });
 });
