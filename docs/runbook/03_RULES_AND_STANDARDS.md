@@ -122,7 +122,8 @@ There is no large automated test suite yet. Release confidence comes from script
 ```powershell
 npm run lint                    # ESLint
 npm run build                   # Production build (includes prisma generate)
-npm run verify:tranche          # lint + build + checklist + critical path
+npm run verify:tranche          # lint + projects-feed tests + build + checklist + critical path
+npm run test:projects-feed      # feed auth, validation, JSON shape, email escaping
 npm run verify:ui-polish        # UI polish manual checklist
 npm run verify:payment-amounts  # Payment math sanity
 npm run verify:email-outbox     # Email outbox (needs Resend configured)
@@ -152,7 +153,7 @@ npm run verify:critical-path    # Automated smoke checks only
 | **Env vars** | Vercel dashboard — see `web/.env.example` and `docs/demo-deployment-runbook.md` |
 | **File storage (prod)** | `STORAGE_PROVIDER=r2` + Cloudflare credentials |
 | **Stripe webhooks** | Dashboard or Stripe CLI → `POST /api/webhooks/stripe` |
-| **Email cron** | Vercel cron → `POST /api/cron/email-outbox` with `CRON_SECRET` |
+| **Email cron** | GitHub Actions every 5 minutes → `POST /api/cron/email-outbox` with `CRON_SECRET`. Vercel Hobby cron cannot run that often, so `web/vercel.json` has no crons. |
 
 Full step-by-step: **`docs/demo-deployment-runbook.md`**.
 

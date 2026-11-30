@@ -156,7 +156,9 @@ Auth.js providers, callbacks, adapter wiring. **Feature code must not import fro
 | `GET` `/api/notifications` | Signed-in user | `notifications/route.ts` | `lib/data/notifications.ts` |
 | `POST` `/api/notifications/[id]/read` | Owner | `notifications/[id]/read/route.ts` | `notifications.ts` |
 | `POST` `/api/webhooks/stripe` | Stripe (signed) | `webhooks/stripe/route.ts` | `lib/payments/webhook-handler.ts` |
-| `POST` `/api/cron/email-outbox` | Cron | `cron/email-outbox/route.ts` | `lib/email/outbox.ts` |
+| `GET/POST` `/api/cron/email-outbox` | Cron (`CRON_SECRET` bearer) | `cron/email-outbox/route.ts` | `lib/email/outbox.ts` |
+| `GET` `/api/admin/projects` | `PROJECTS_FEED_TOKEN` bearer (no session) | `api/admin/projects/route.ts` | `lib/data/projects-feed.ts` |
+| `GET` `/api/admin/projects/[id]` | `PROJECTS_FEED_TOKEN` bearer (no session) | `api/admin/projects/[id]/route.ts` | `lib/data/projects-feed.ts` |
 
 ---
 
@@ -190,7 +192,8 @@ Auth.js providers, callbacks, adapter wiring. **Feature code must not import fro
 | `web/tsconfig.json` | `@/*` path alias, strict TS |
 | `web/eslint.config.mjs` | ESLint (Next.js preset) |
 | `web/postcss.config.mjs` | Tailwind v4 |
-| `web/vercel.json` | Vercel deployment config |
+| `web/vercel.json` | Vercel deployment config (no crons — Hobby is daily-only; the outbox drain is GitHub Actions) |
+| `.github/workflows/email-outbox.yml` | Every 5 minutes, POST production `/api/cron/email-outbox` with `CRON_SECRET` |
 | `web/prisma/schema.prisma` | Database schema |
 | `docker-compose.yml` | Local Postgres credentials (match `DATABASE_URL`) |
 
@@ -255,7 +258,8 @@ There is **no global client state library** (no Redux, Zustand, Jotai).
 | In-app notifications | `lib/data/notifications.ts` |
 | Email fan-out | `lib/email/fanout.ts` |
 | Outbox worker | `lib/email/outbox.ts` |
-| Templates | `lib/email/templates/render.ts` |
+| Templates | `lib/email/templates/render.ts`, `lib/email/templates/project-created-content.ts` |
+| Projects feed | `lib/admin/projects-feed.ts` (auth, validation, JSON shape), `lib/data/projects-feed.ts` (reads) |
 | Resend send | `lib/email/resend.ts` |
 | Bell UI | `components/notification-bell.tsx` |
 
@@ -267,6 +271,7 @@ There is **no global client state library** (no Redux, Zustand, Jotai).
 |--------|-------------|
 | `verify-critical-path.mjs` | `verify:critical-path` |
 | `src/lib/window-decal/*.test.ts` | `test:window-decal` (tsx + node:test; color, geometry, file validation) |
+| `src/lib/admin/projects-feed.test.ts`, `src/lib/auth/bearer-secret.test.ts`, `src/lib/email/templates/project-created-content.test.ts` | `test:projects-feed` (feed auth, validation, JSON shape, email escaping). Included in `verify:tranche`. |
 | `tranche-regression-checklist.mjs` | `verify:tranche-checklist` |
 | `payment-amounts-check.mjs` | `verify:payment-amounts` |
 | `ui-polish-checklist.mjs` | `verify:ui-polish` |

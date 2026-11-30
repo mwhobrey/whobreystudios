@@ -4,7 +4,7 @@ What works today, what doesn't, and what to build next. **This file should chang
 
 **See also:** [00_INDEX.md](./00_INDEX.md) · [DESIGN.md](../../DESIGN.md) · [docs/linear-workspace.md](../linear-workspace.md)
 
-_Last reviewed: 2026-11-29_
+_Last reviewed: 2026-11-30_
 
 ---
 
@@ -83,6 +83,8 @@ _Last reviewed: 2026-11-29_
 - [x] Resend integration for magic links and transactional email
 - [x] Email outbox queue + cron worker endpoint
 - [x] Template rendering for notification events
+- [x] New-request email includes the intake (name, business, email, phone, preferred contact, service, deadline, notes, file names) plus the admin link. User-provided values are HTML-escaped. Resend gets a plain-text part.
+- [x] File names on that email are read when the outbox row is sent, so a signed-in client's intake uploads are included if they finish before the drain. Guest intake does not store attachments, so those emails say there are no files. A queued row from before this template still picks up the project at send time.
 - [x] Best-effort fan-out (primary transaction not blocked by email failure)
 
 ### Admin settings & content
@@ -98,7 +100,9 @@ _Last reviewed: 2026-11-29_
 ### API
 
 - [x] REST endpoints for projects, files, notifications, checkout
+- [x] Read-only bot feed: `GET /api/admin/projects?since=` and `GET /api/admin/projects/:id`, bearer `PROJECTS_FEED_TOKEN` only (no session, no CORS, `Cache-Control: no-store`). The list is projects whose **`createdAt` is after `since`**, newest first, limit 50 (max 100) with a cursor. File metadata only — this repo has no S3 signing helper, so there are no download URLs.
 - [x] Stripe webhook + email cron endpoints
+- [x] GitHub Actions workflow (`.github/workflows/email-outbox.yml`) POSTs production `/api/cron/email-outbox` every 5 minutes. It does not run until the workflow is on `main` and `CRON_SECRET` is set as a GitHub Actions secret.
 
 ### DevOps & tooling
 
@@ -118,7 +122,8 @@ These are **not necessarily bugs** — often missing config or deliberate deferr
 | Area | State | Notes |
 |------|-------|-------|
 | **Magic link login** | Requires Resend | Without `RESEND_API_KEY`, use seeded password locally |
-| **Transactional email delivery** | Requires Resend + cron | Outbox fills; worker needs `CRON_SECRET` + Vercel cron in prod |
+| **Transactional email delivery** | Requires Resend + the Actions drain | Outbox fills immediately. Sending needs `RESEND_API_KEY`, `EMAIL_FROM`, a Vercel `CRON_SECRET`, and the same `CRON_SECRET` as a GitHub Actions secret. Vercel Hobby cron is once a day, so `vercel.json` has no crons. The 5-minute schedule starts only after the workflow is on `main`. Rows already `failed` (5 attempts) are not retried. |
+| **Projects feed** | Requires `PROJECTS_FEED_TOKEN` | Unset or shorter than 32 characters returns 503. Bots need the bearer token. Signed file URLs are not available. |
 | **Payments** | Requires Stripe env + webhook | Without keys, `NoopPaymentAdapter` — no real checkout |
 | **File storage (prod)** | Requires R2 config | Local dev uses disk; Vercel needs `STORAGE_PROVIDER=r2` |
 | **SMS / text notifications** | Not built | Client wants SMS/push (decisions F1) — WHO-11 |

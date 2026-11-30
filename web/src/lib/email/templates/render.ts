@@ -1,7 +1,13 @@
 import "server-only";
 
+import { emailLayout, escapeHtml } from "@/lib/email/html";
+import {
+  renderProjectCreatedEmail,
+  type ProjectIntakeEmailDetails,
+} from "@/lib/email/templates/project-created-content";
 import {
   adminProjectUrl,
+  adminProjectsUrl,
   clientLoginUrl,
   projectPortalUrl,
 } from "@/lib/email/urls";
@@ -16,34 +22,9 @@ export type EmailTemplatePayload = {
   paymentType?: "deposit" | "final" | null;
   amountLabel?: string | null;
   forAdmin?: boolean;
+  /** Present on `project_created` rows. Intake values are escaped at render time. */
+  intake?: ProjectIntakeEmailDetails | null;
 };
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
-
-function layout(content: string): string {
-  return `<!DOCTYPE html>
-<html>
-<body style="margin:0;padding:0;background:#0a0a0f;font-family:system-ui,-apple-system,sans-serif;color:#e8e8ed;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="background:#0a0a0f;padding:32px 16px;">
-    <tr><td align="center">
-      <table width="100%" style="max-width:520px;background:#14141c;border:1px solid #2a2a36;border-radius:16px;padding:28px;">
-        <tr><td>
-          <p style="margin:0 0 8px;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#9ca3af;">Whobrey Studios</p>
-          ${content}
-          <p style="margin:24px 0 0;font-size:12px;color:#6b7280;line-height:1.5;">You received this because of activity on your Whobrey Studios portal.</p>
-        </td></tr>
-      </table>
-    </td></tr>
-  </table>
-</body>
-</html>`;
-}
 
 function cta(href: string, label: string): string {
   return `<p style="margin:20px 0 0;">
@@ -62,6 +43,11 @@ export function renderEmailTemplate(
   options?: { forAdmin?: boolean },
 ): { subject: string; html: string; text: string } {
   const forAdmin = options?.forAdmin ?? payload.forAdmin ?? false;
+  if (templateKey === "project_created" && payload.intake) {
+    const href = payload.projectId ? adminProjectUrl(payload.projectId) : adminProjectsUrl();
+    return renderProjectCreatedEmail(payload.intake, href);
+  }
+
   const title = payload.title;
   const body = payload.body?.trim() ?? "";
   const projectLabel = payload.projectType?.trim() || "your project";
@@ -86,7 +72,7 @@ export function renderEmailTemplate(
                     ? "Project update"
                     : "Project update";
 
-  const subject = `${subjectPrefix} — ${projectLabel}`;
+  const subject = `${subjectPrefix} — ${projectLabel.replace(/[\r\n]+/g, " ")}`;
 
   const lines: string[] = [title];
   if (body) lines.push(body);
@@ -103,7 +89,7 @@ ${cta(href, forAdmin ? "View in admin" : "View project")}`;
 
   return {
     subject,
-    html: layout(htmlBody),
+    html: emailLayout(htmlBody),
     text,
   };
 }

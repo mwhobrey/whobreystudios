@@ -14,6 +14,10 @@ export function adminProjectUrl(projectId: string): string {
   return `${getAppBaseUrl()}/admin/projects/${projectId}`;
 }
 
+export function adminProjectsUrl(): string {
+  return `${getAppBaseUrl()}/admin/projects`;
+}
+
 export function clientLoginUrl(): string {
   return `${getAppBaseUrl()}/login`;
 }
