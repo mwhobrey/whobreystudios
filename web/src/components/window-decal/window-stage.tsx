@@ -98,9 +98,36 @@ export function WindowStage({
   }, []);
 
   const pad = 16;
-  const scale = Math.min((box.width - pad * 2) / widthIn, (box.height - pad * 2) / heightIn);
+  const viewMinX = Math.min(0, decal?.xIn ?? 0);
+  const viewMinY = Math.min(0, decal?.yIn ?? 0);
+  const viewMaxX = Math.max(widthIn, decal ? decal.xIn + decal.widthIn : widthIn);
+  const viewMaxY = Math.max(heightIn, decal ? decal.yIn + decal.heightIn : heightIn);
+  const viewWidth = Math.max(0.01, viewMaxX - viewMinX);
+  const viewHeight = Math.max(0.01, viewMaxY - viewMinY);
+  const scale = Math.min((box.width - pad * 2) / viewWidth, (box.height - pad * 2) / viewHeight);
   const glassWidth = Math.max(1, widthIn * scale);
   const glassHeight = Math.max(1, heightIn * scale);
+  const viewOriginX = (box.width - viewWidth * scale) / 2;
+  const viewOriginY = (box.height - viewHeight * scale) / 2;
+  const glassLeft = viewOriginX + (0 - viewMinX) * scale;
+  const glassTop = viewOriginY + (0 - viewMinY) * scale;
+  const overhangs = Boolean(
+    decal &&
+      (decal.xIn < -1e-6 ||
+        decal.yIn < -1e-6 ||
+        decal.xIn + decal.widthIn > widthIn + 1e-6 ||
+        decal.yIn + decal.heightIn > heightIn + 1e-6),
+  );
+  const glassClip =
+    decal && decal.widthIn > 0 && decal.heightIn > 0
+      ? outline
+          .map((point) => {
+            const x = ((point.x * widthIn - decal.xIn) / decal.widthIn) * 100;
+            const y = ((point.y * heightIn - decal.yIn) / decal.heightIn) * 100;
+            return `${x}% ${y}%`;
+          })
+          .join(", ")
+      : "";
   const points = outline
     .map((point) => `${point.x * widthIn},${point.y * heightIn}`)
     .join(" ");
@@ -181,7 +208,7 @@ export function WindowStage({
       ref={containerRef}
       className="relative h-[22rem] w-full overflow-hidden rounded-xl border border-[color:var(--border-default)] bg-[color:var(--surface-sunken)] sm:h-[30rem]"
       role="group"
-      aria-label={`${label}, ${widthIn} by ${heightIn} inches`}
+      aria-label={`${label}, ${widthIn} by ${heightIn} inches${overhangs ? ", decal overhangs the opening" : ""}`}
     >
       <div
         ref={glassRef}
@@ -189,8 +216,8 @@ export function WindowStage({
         style={{
           width: glassWidth,
           height: glassHeight,
-          left: (box.width - glassWidth) / 2,
-          top: (box.height - glassHeight) / 2,
+          left: glassLeft,
+          top: glassTop,
         }}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
@@ -225,9 +252,25 @@ export function WindowStage({
                 backgroundPosition: "0 0, 0 8px, 8px -8px, -8px 0",
               }}
             >
-              {/* Local blob/object URLs are not compatible with next/image. */}
+              {/* Dim copy shows the part that overhangs the opening. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={imageUrl} alt="" draggable={false} className="h-full w-full" />
+              <img
+                src={imageUrl}
+                alt=""
+                draggable={false}
+                className="h-full w-full"
+                style={{ opacity: overhangs ? 0.35 : 1 }}
+              />
+              {overhangs ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={imageUrl}
+                  alt=""
+                  draggable={false}
+                  className="absolute inset-0 h-full w-full"
+                  style={{ clipPath: `polygon(${glassClip})` }}
+                />
+              ) : null}
             </div>
             <button
               type="button"
@@ -280,6 +323,11 @@ export function WindowStage({
           />
         </svg>
       </div>
+      {overhangs ? (
+        <p className="pointer-events-none absolute bottom-2 left-2 right-2 text-center text-[11px] font-medium text-[color:var(--decal-accent,#36BCAF)]">
+          Overhangs the opening. The dimmed area is outside the glass.
+        </p>
+      ) : null}
     </div>
   );
 }

@@ -1,10 +1,12 @@
 import type { DominantColor } from "./colors";
 import {
+  decalOverhangs,
   measurePlacement,
   roundProduction,
   type DecalRect,
   type WindowInches,
 } from "./geometry";
+import { DECAL_LIMITS } from "./limits";
 import {
   ROUTING_ASSUMPTION,
   routeProduction,
@@ -27,6 +29,16 @@ export type ProductionSpec = {
   windowHeightCm: number;
   dimensionsAreApproximate: true;
   measurementNote: string;
+  dimensionSource: string;
+  overhangsOpening: boolean;
+  cut: {
+    acrossIn: number;
+    alongIn: number;
+    maxCutAcrossIn: number;
+    maxRollLengthIn: number;
+    withinLimits: boolean;
+    note: string;
+  };
   decal: {
     widthIn: number;
     heightIn: number;
@@ -80,11 +92,17 @@ export function buildProductionSpec(input: {
   windowLabel: string;
   glass: WindowInches;
   decal: DecalRect;
+  dimensionSource: string;
   colorKind: ColorKind;
   dominantColors: readonly DominantColor[];
 }): ProductionSpec {
   const measured = measurePlacement(input.glass, input.decal);
   const route = routeProduction(input.colorKind);
+  const acrossIn = Math.min(measured.widthIn, measured.heightIn);
+  const alongIn = Math.max(measured.widthIn, measured.heightIn);
+  const withinLimits =
+    acrossIn <= DECAL_LIMITS.maxCutAcrossIn + 1e-6 && alongIn <= DECAL_LIMITS.maxRollLengthIn + 1e-6;
+  const overhangsOpening = decalOverhangs(input.glass, input.decal);
   return {
     generatedAt: input.generatedAt,
     sourceFileName: input.sourceFileName,
@@ -99,6 +117,16 @@ export function buildProductionSpec(input: {
     windowHeightCm: r2(input.glass.heightIn * 2.54),
     dimensionsAreApproximate: true,
     measurementNote: WINDOW_MEASUREMENT_NOTE,
+    dimensionSource: input.dimensionSource,
+    overhangsOpening,
+    cut: {
+      acrossIn: r2(acrossIn),
+      alongIn: r2(alongIn),
+      maxCutAcrossIn: DECAL_LIMITS.maxCutAcrossIn,
+      maxRollLengthIn: DECAL_LIMITS.maxRollLengthIn,
+      withinLimits,
+      note: `Shorter side runs across the ${DECAL_LIMITS.cutter} (max cut ${DECAL_LIMITS.officialMaxCutWidthIn} in, designer limit ${DECAL_LIMITS.maxCutAcrossIn} in). Longer side runs along a ${DECAL_LIMITS.rollLengthFeet} ft vinyl roll.`,
+    },
     decal: {
       widthIn: r2(measured.widthIn),
       heightIn: r2(measured.heightIn),
@@ -153,6 +181,12 @@ export function formatProductionSpecText(spec: ProductionSpec): string {
     `Window opening: ${inches(spec.windowWidthIn)} × ${inches(spec.windowHeightIn)} (${centimeters(spec.windowWidthCm)} × ${centimeters(spec.windowHeightCm)}) approximate`,
     "",
     `Decal size: ${inches(spec.decal.widthIn)} × ${inches(spec.decal.heightIn)} (${centimeters(spec.decal.widthCm)} × ${centimeters(spec.decal.heightCm)})`,
+    `Size source: ${spec.dimensionSource}`,
+    spec.overhangsOpening ? "This decal overhangs the window opening." : "This decal sits inside the window opening.",
+    `Cut across (shorter side): ${inches(spec.cut.acrossIn)}`,
+    `Cut along (longer side): ${inches(spec.cut.alongIn)}`,
+    spec.cut.note,
+    `Within cutter limits: ${spec.cut.withinLimits ? "yes" : "no"}`,
     "Placement (decal edge to window edge):",
     `  Left: ${inches(spec.placement.fromLeftIn)} (${centimeters(spec.placement.fromLeftCm)})`,
     `  Right: ${inches(spec.placement.fromRightIn)} (${centimeters(spec.placement.fromRightCm)})`,

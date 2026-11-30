@@ -284,9 +284,9 @@ These tools never touch the server, the database, or object storage. They are Re
 
 | Tool | Route | Notes |
 |------|-------|-------|
-| Window decal designer | `/tools/window-decal` | Browser-only placement, production size, and color classification. The page does not call `getAppUser()` or Prisma, so it still renders when preview auth or database env is missing. No public links. |
+| Window decal designer | `/tools/window-decal` | Browser-only placement, production size, and color classification. Optional VIN decode calls NHTSA vPIC from the browser (no key). The page does not call `getAppUser()` or Prisma. No public links. |
 
-Vehicle glass sizes live in `web/src/lib/window-decal/vehicles.ts`. Production-path routing (single-color → cut vinyl, multi-color → needs review; pending owner confirmation) lives only in `web/src/lib/window-decal/production-routing.ts`.
+Class glass sizes live in `web/src/lib/window-decal/vehicles.ts`. Cutter and roll limits live in `web/src/lib/window-decal/limits.ts`. Per-model glass stays empty until a citable source exists (`model-glass.ts`). Production-path routing (single-color → cut vinyl, multi-color → needs review; pending owner confirmation) lives only in `web/src/lib/window-decal/production-routing.ts`.
 
 ---
 

@@ -134,7 +134,7 @@ These are **not necessarily bugs** — often missing config or deliberate deferr
 | **Structured revision feedback** | Not built | Free-text messages only; checklist TBD with client |
 | **Quote decline copy polish** | Functional | UX copy refinement optional per DESIGN.md §8 |
 | **Root README "Next steps"** | Stale | Still lists messages/files/payments as future — ignore; see this file |
-| **Window decal designer** | Direct-URL preview | `/tools/window-decal` renders the designer and does not call `getAppUser()` or Prisma, so a preview without `DATABASE_URL` / `AUTH_SECRET` still loads. No public nav, home, services, FAQ, or sitemap links. Library and UI remain in `web/src/lib/window-decal` and `web/src/components/window-decal`. |
+| **Window decal designer** | Direct-URL preview | `/tools/window-decal` renders without `getAppUser()` or Prisma. Decal size is limited by the MH 721 cut width and a 150 ft roll, and may overhang the opening. Optional VIN decode uses NHTSA vPIC; window sizes stay on the class approximations until a citable per-model source exists. No public nav, home, services, FAQ, or sitemap links. |
 
 ---
 

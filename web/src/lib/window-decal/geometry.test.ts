@@ -4,6 +4,7 @@ import {
   CM_PER_INCH,
   clampDecalToWindow,
   fitExistingDecal,
+  fillWindowDecal,
   initialDecalRect,
   inchesToCm,
   measurePlacement,
@@ -86,21 +87,20 @@ describe("move and clamp", () => {
     closeRect(moveDecal(glass, origin, 5, -3), { xIn: 15, yIn: 7, widthIn: 20, heightIn: 10 });
   });
 
-  it("keeps the decal inside the glass when the drag would leave", () => {
+  it("lets a drag overhang and keeps a sliver of the decal on the glass", () => {
     const parked = moveDecal(glass, origin, -50, 200);
-    closeRect(parked, { xIn: 0, yIn: 70, widthIn: 20, heightIn: 10 });
-    assert.ok(rectInsideWindow(glass, parked));
+    closeRect(parked, { xIn: -19.5, yIn: 79.5, widthIn: 20, heightIn: 10 });
+    assert.equal(rectInsideWindow(glass, parked), false);
   });
 
-  it("shrinks a rect that is larger than the glass", () => {
+  it("keeps a decal that is larger than the glass when the cutter allows it", () => {
     const clamped = clampDecalToWindow(
       { widthIn: 30, heightIn: 12 },
       { xIn: 10, yIn: 10, widthIn: 40, heightIn: 20 },
     );
-    close(clamped.widthIn, 30);
-    close(clamped.heightIn, 12);
-    close(clamped.xIn, 0);
-    close(clamped.yIn, 0);
+    close(clamped.widthIn, 40);
+    close(clamped.heightIn, 20);
+    assert.ok(clamped.xIn < 0 || clamped.xIn + clamped.widthIn > 30);
   });
 
   it("keeps a fitting decal and only clamps position when the glass changes", () => {
@@ -109,19 +109,19 @@ describe("move and clamp", () => {
       { xIn: 40, yIn: 2, widthIn: 10, heightIn: 10 },
       true,
     );
-    closeRect(fitted, { xIn: 20, yIn: 2, widthIn: 10, heightIn: 10 });
+    closeRect(fitted, { xIn: 29.5, yIn: 2, widthIn: 10, heightIn: 10 });
   });
 
-  it("shrinks with aspect lock when the decal cannot fit the next glass", () => {
+  it("keeps a decal that overhangs the next glass when the cutter allows it", () => {
     const fitted = fitExistingDecal(
       { widthIn: 20, heightIn: 10 },
       { xIn: 0, yIn: 0, widthIn: 40, heightIn: 10 },
       true,
     );
+    close(fitted.widthIn, 40);
+    close(fitted.heightIn, 10);
     close(fitted.widthIn / fitted.heightIn, 4);
-    assert.ok(rectInsideWindow({ widthIn: 20, heightIn: 10 }, fitted));
-    close(fitted.widthIn, 20);
-    close(fitted.heightIn, 5);
+    assert.equal(rectInsideWindow({ widthIn: 20, heightIn: 10 }, fitted), false);
   });
 });
 
@@ -153,31 +153,30 @@ describe("resize handles", () => {
     close(next.widthIn / next.heightIn, 2);
   });
 
-  it("stops at the glass edge and keeps aspect ratio", () => {
+  it("may overhang the glass and stops at the cutter width", () => {
     const next = resizeDecal({
       glass: { widthIn: 100, heightIn: 80 },
       origin: { xIn: 70, yIn: 10, widthIn: 20, heightIn: 10 },
       handle: "se",
-      dxIn: 40,
+      dxIn: 80,
       dyIn: 0,
       lockAspect: true,
     });
-    closeRect(next, { xIn: 70, yIn: 10, widthIn: 30, heightIn: 15 });
     close(next.widthIn / next.heightIn, 2);
-    assert.ok(rectInsideWindow({ widthIn: 100, heightIn: 80 }, next));
+    close(Math.min(next.widthIn, next.heightIn), 24);
+    assert.ok(next.xIn + next.widthIn > 100);
   });
 
-  it("anchors the opposite corner when dragging the northwest handle into the corner", () => {
+  it("anchors the opposite corner when dragging the northwest handle", () => {
     const next = resizeDecal({
       glass,
       origin: { xIn: 5, yIn: 5, widthIn: 20, heightIn: 10 },
       handle: "nw",
-      dxIn: -20,
-      dyIn: -20,
+      dxIn: -2,
+      dyIn: -2,
       lockAspect: false,
     });
-    closeRect(next, { xIn: 0, yIn: 0, widthIn: 25, heightIn: 15 });
-    assert.ok(rectInsideWindow(glass, next));
+    closeRect(next, { xIn: 3, yIn: 3, widthIn: 22, heightIn: 12 });
   });
 
   it("scales an edge handle from the opposite edge and recenters the other axis", () => {
@@ -196,7 +195,7 @@ describe("resize handles", () => {
     close(next.widthIn / next.heightIn, 2);
   });
 
-  it("does not leave the glass when an aspect-locked edge would", () => {
+  it("overhangs a short opening when an aspect-locked edge grows", () => {
     const opening: WindowInches = { widthIn: 100, heightIn: 30 };
     const next = resizeDecal({
       glass: opening,
@@ -206,9 +205,11 @@ describe("resize handles", () => {
       dyIn: 0,
       lockAspect: true,
     });
-    assert.ok(rectInsideWindow(opening, next));
-    close(next.widthIn / next.heightIn, 2, 1e-6);
+    close(next.widthIn, 30);
+    close(next.heightIn, 15);
     close(next.xIn, 5);
+    close(next.yIn, -0.5);
+    assert.equal(rectInsideWindow(opening, next), false);
   });
 
   it("ignores a zero delta", () => {
@@ -228,15 +229,38 @@ describe("resize handles", () => {
     closeRect(next, { xIn: 30, yIn: 15, widthIn: 40, heightIn: 20 });
   });
 
-  it("refuses a typed size larger than the glass while keeping aspect", () => {
+  it("scales a typed size down to the cutter instead of the glass", () => {
     const next = resizeAboutCenter({
       glass: { widthIn: 100, heightIn: 50 },
       decal: { xIn: 40, yIn: 20, widthIn: 20, heightIn: 10 },
       widthIn: 200,
       lockAspect: true,
     });
-    close(next.widthIn, 100);
-    close(next.heightIn, 50);
-    assert.ok(rectInsideWindow({ widthIn: 100, heightIn: 50 }, next));
+    close(next.widthIn, 48);
+    close(next.heightIn, 24);
+    assert.ok(next.widthIn > 100 || next.heightIn <= 50);
+  });
+
+  it("fills a 48 by 18 rear window and can overhang it", () => {
+    const rear: WindowInches = { widthIn: 48, heightIn: 18 };
+    const filled = fillWindowDecal(
+      rear,
+      { xIn: 10, yIn: 4, widthIn: 16, heightIn: 8 },
+      false,
+    );
+    closeRect(filled, { xIn: 0, yIn: 0, widthIn: 48, heightIn: 18 });
+    assert.ok(rectInsideWindow(rear, filled));
+
+    const over = resizeAboutCenter({
+      glass: rear,
+      decal: { xIn: 0, yIn: 0, widthIn: 48, heightIn: 18 },
+      widthIn: 48,
+      heightIn: 24,
+      lockAspect: false,
+    });
+    close(over.widthIn, 48);
+    close(over.heightIn, 24);
+    assert.ok(over.yIn < 0);
+    assert.equal(rectInsideWindow(rear, over), false);
   });
 });

@@ -6,7 +6,11 @@ import { Copy, Download, Lock, LockOpen, RotateCcw, Upload } from "lucide-react"
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { AppButton } from "@/components/ui/app-button";
 import { DECAL_ACCENT } from "@/lib/window-decal/accent";
-import { inchesToCm, initialDecalRect, fitExistingDecal, resizeAboutCenter, type DecalRect } from "@/lib/window-decal/geometry";
+import { inchesToCm, initialDecalRect, fitExistingDecal, fillWindowDecal, resizeAboutCenter, decalOverhangs, type DecalRect } from "@/lib/window-decal/geometry";
+import { DECAL_LIMITS } from "@/lib/window-decal/limits";
+import { classIdForBody, lookupModelGlass, type ModelGlassRecord } from "@/lib/window-decal/model-glass";
+import { validateVin } from "@/lib/window-decal/vin";
+import { decodeVinWithVpic } from "@/lib/window-decal/vpic";
 import { loadArtworkFromFile, type ColorLayer, type LoadedArtwork } from "@/lib/window-decal/load-artwork";
 import { ROUTING_ASSUMPTION, routeProduction } from "@/lib/window-decal/production-routing";
 import { buildProductionSpec, formatProductionSpecJson, formatProductionSpecText } from "@/lib/window-decal/spec";
@@ -15,12 +19,40 @@ import {
   WINDOW_MEASUREMENT_NOTE,
   getVehicle,
   getVehicleWindow,
+  type VehicleDefinition,
   type VehicleWindow,
 } from "@/lib/window-decal/vehicles";
 import { cx } from "@/lib/ui";
 import { WindowStage } from "./window-stage";
 
 const rootStyle = { "--decal-accent": DECAL_ACCENT } as CSSProperties;
+
+type VinLookup =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "invalid"; message: string }
+  | { status: "error"; message: string }
+  | {
+      status: "ready";
+      year: string;
+      make: string;
+      model: string;
+      bodyClass: string;
+      classId: ReturnType<typeof classIdForBody>;
+      record: ModelGlassRecord | null;
+      warning: string | null;
+    };
+
+function withModelSizes(vehicle: VehicleDefinition, record: ModelGlassRecord | null): VehicleDefinition {
+  if (!record) return vehicle;
+  return {
+    ...vehicle,
+    windows: vehicle.windows.map((entry) => {
+      const sized = record.windows.find((window) => window.id === entry.id);
+      return sized ? { ...entry, widthIn: sized.widthIn, heightIn: sized.heightIn } : entry;
+    }),
+  };
+}
 
 function formatIn(value: number): string {
   return value.toFixed(2);
@@ -73,9 +105,18 @@ export function DecalDesigner() {
   const live = useRef(true);
   const reading = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const stageRef = useRef<HTMLElement>(null);
+  const [vinInput, setVinInput] = useState("");
+  const [vinLookup, setVinLookup] = useState<VinLookup>({ status: "idle" });
 
-  const vehicle = getVehicle(vehicleId) ?? initialVehicle;
+  const baseVehicle = getVehicle(vehicleId) ?? initialVehicle;
+  const modelRecord =
+    vinLookup.status === "ready" && vinLookup.classId === baseVehicle.id ? vinLookup.record : null;
+  const vehicle = withModelSizes(baseVehicle, modelRecord);
   const selectedWindow = getVehicleWindow(vehicle, windowId) ?? vehicle.windows[0]!;
+  const dimensionSource = modelRecord
+    ? `Model table · ${modelRecord.source} · ${modelRecord.confidence}`
+    : `Class approximation · ${vehicle.label}`;
   const glass = { widthIn: selectedWindow.widthIn, heightIn: selectedWindow.heightIn };
   const route = artwork ? routeProduction(artwork.classification.kind) : null;
 
@@ -144,6 +185,49 @@ export function DecalDesigner() {
     setDecal(initialDecalRect(glass, result.artwork.aspect));
     setWidthDraft(null);
     setHeightDraft(null);
+    if (window.matchMedia("(max-width: 1023px)").matches) {
+      requestAnimationFrame(() => {
+        stageRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
+  }
+
+  async function lookupVin() {
+    const parsed = validateVin(vinInput);
+    if (!parsed.ok) {
+      setVinLookup({ status: "invalid", message: parsed.message });
+      return;
+    }
+    setVinLookup({ status: "loading" });
+    const decoded = await decodeVinWithVpic(parsed.vin);
+    if (!live.current) return;
+    if (!decoded.ok) {
+      setVinLookup({ status: "error", message: decoded.message });
+      return;
+    }
+    const { vehicle: decodedVehicle } = decoded;
+    const classId = classIdForBody(decodedVehicle.bodyClass);
+    const record = lookupModelGlass({
+      year: decodedVehicle.year,
+      make: decodedVehicle.make,
+      model: decodedVehicle.model,
+      bodyClass: decodedVehicle.bodyClass,
+    });
+    const warning =
+      decodedVehicle.errorText && !decodedVehicle.errorText.startsWith("0 ")
+        ? decodedVehicle.errorText
+        : null;
+    setVinLookup({
+      status: "ready",
+      year: decodedVehicle.year,
+      make: decodedVehicle.make,
+      model: decodedVehicle.model,
+      bodyClass: decodedVehicle.bodyClass,
+      classId,
+      record,
+      warning,
+    });
+    if (classId) selectVehicle(classId);
   }
 
   function clearArtwork() {
@@ -188,6 +272,7 @@ export function DecalDesigner() {
       windowLabel: selectedWindow.label,
       glass,
       decal,
+      dimensionSource,
       colorKind: artwork.classification.kind,
       dominantColors: artwork.classification.dominantColors,
     });
@@ -226,7 +311,7 @@ export function DecalDesigner() {
     link.click();
   }
 
-  function onDrop(event: DragEvent<HTMLLabelElement>) {
+  function onDrop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
     setDragOver(false);
     void acceptFile(event.dataTransfer.files[0]);
@@ -234,9 +319,9 @@ export function DecalDesigner() {
 
   return (
     <div className="space-y-6" style={rootStyle}>
-      <label
+      <div
         className={cx(
-          "ws-glass flex cursor-pointer flex-col items-center gap-3 rounded-2xl border border-dashed px-6 py-8 text-center transition",
+          "ws-glass flex items-center gap-3 rounded-2xl border border-dashed px-3 py-2",
           dragOver ? "border-[color:var(--decal-accent)]" : "border-[color:var(--border-strong)]",
         )}
         onDragEnter={(event) => {
@@ -250,19 +335,6 @@ export function DecalDesigner() {
         onDragLeave={() => setDragOver(false)}
         onDrop={onDrop}
       >
-        <span
-          className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[color:var(--border-default)]"
-          style={{ color: DECAL_ACCENT }}
-        >
-          <Upload className="h-5 w-5" aria-hidden="true" />
-        </span>
-        <span className="text-sm font-medium text-text-primary">
-          {busy ? "Reading artwork…" : "Upload artwork"}
-        </span>
-        <span className="max-w-md text-sm text-text-muted">
-          PNG, JPG, SVG, or WebP. Up to 10 MB and {6000}×{6000} pixels. The file stays in this
-          browser — nothing is uploaded.
-        </span>
         <input
           ref={fileRef}
           type="file"
@@ -275,15 +347,106 @@ export function DecalDesigner() {
             void acceptFile(file);
           }}
         />
-      </label>
+        {artwork ? (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={artwork.objectUrl}
+              alt=""
+              className="h-12 w-12 shrink-0 rounded-lg bg-[color:var(--surface-sunken)] object-contain"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium text-text-primary">{artwork.filename}</p>
+              <p className="text-xs text-text-faint">Uploaded. The file stays in this browser.</p>
+            </div>
+            <button
+              type="button"
+              className="ws-focus-ring rounded-lg px-2 py-1 text-sm font-medium text-[color:var(--decal-accent)]"
+              onClick={() => fileRef.current?.click()}
+            >
+              Replace
+            </button>
+            <button
+              type="button"
+              className="ws-focus-ring rounded-lg px-2 py-1 text-sm font-medium text-text-muted hover:text-text-primary"
+              onClick={clearArtwork}
+            >
+              Remove
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="ws-focus-ring flex min-w-0 flex-1 items-center gap-3 rounded-xl py-1 text-left"
+            onClick={() => fileRef.current?.click()}
+          >
+            <span
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[color:var(--border-default)]"
+              style={{ color: DECAL_ACCENT }}
+            >
+              <Upload className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-medium text-text-primary">
+                {busy ? "Reading artwork…" : "Upload artwork"}
+              </span>
+              <span className="block truncate text-xs text-text-muted">
+                PNG, JPG, SVG, or WebP. Up to 10 MB. Nothing is uploaded to a server.
+              </span>
+            </span>
+          </button>
+        )}
+      </div>
 
       {error ? <AlertBanner tone="error">{error}</AlertBanner> : null}
 
-      <section className="ws-glass rounded-2xl p-4 sm:p-6" aria-labelledby="vehicle-heading">
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+      <section className="ws-glass rounded-2xl p-4 sm:p-6 lg:col-start-1" aria-labelledby="vehicle-heading">
         <h2 id="vehicle-heading" className="text-lg font-semibold text-text-primary">
           Vehicle
         </h2>
         <p className="mt-1 text-sm text-text-muted">{vehicle.classHint}</p>
+        <form
+          className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-end"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void lookupVin();
+          }}
+        >
+          <label className="block min-w-0 flex-1 text-xs text-text-faint">
+            VIN, optional
+            <input
+              value={vinInput}
+              onChange={(event) => setVinInput(event.target.value.toUpperCase())}
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
+              maxLength={20}
+              placeholder="17 characters"
+              aria-describedby="vin-note"
+              className="ws-input ws-focus-ring mt-1 w-full font-mono uppercase"
+            />
+          </label>
+          <button
+            type="submit"
+            className="ws-focus-ring rounded-lg px-3 py-2 text-sm font-medium text-[color:var(--brand-on-primary)]"
+            style={{ backgroundColor: DECAL_ACCENT }}
+            disabled={vinLookup.status === "loading"}
+          >
+            {vinLookup.status === "loading" ? "Looking up…" : "Look up VIN"}
+          </button>
+        </form>
+        <p id="vin-note" className="mt-2 text-xs leading-relaxed text-text-faint">
+          {vinLookup.status === "invalid" || vinLookup.status === "error"
+            ? vinLookup.message
+            : vinLookup.status === "ready"
+              ? `${vinLookup.year} ${vinLookup.make} ${vinLookup.model}${vinLookup.bodyClass ? ` · ${vinLookup.bodyClass}` : ""}`
+              : "Optional. A VIN looks up the year, make, and model. Window sizes still need a check on the vehicle."}
+          {vinLookup.status === "ready" && vinLookup.warning ? ` ${vinLookup.warning}` : ""}
+        </p>
+        <p className="mt-2 text-xs leading-relaxed text-text-muted">
+          Sizes in use: {dimensionSource}. Confirm on the vehicle before cutting.
+        </p>
         <div className="mt-4 flex flex-wrap gap-2" role="radiogroup" aria-label="Vehicle type">
           {VEHICLES.map((entry) => {
             const selected = entry.id === vehicle.id;
@@ -345,8 +508,12 @@ export function DecalDesigner() {
         <p className="mt-3 text-xs leading-relaxed text-text-faint">{WINDOW_MEASUREMENT_NOTE}</p>
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,0.8fr)]">
-        <section className="ws-glass rounded-2xl p-4 sm:p-5" aria-labelledby="stage-heading">
+        <section
+          ref={stageRef}
+          id="decal-stage"
+          className="ws-glass scroll-mt-6 rounded-2xl p-4 sm:p-5 lg:col-start-2 lg:row-start-1 lg:row-span-2"
+          aria-labelledby="stage-heading"
+        >
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <h2 id="stage-heading" className="text-lg font-semibold text-text-primary">
               {selectedWindow.label}
@@ -366,6 +533,20 @@ export function DecalDesigner() {
                 )}
                 Lock aspect ratio
               </label>
+              <AppButton
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  if (!decal) return;
+                  setDecal(fillWindowDecal(glass, decal, lockAspect));
+                  setWidthDraft(null);
+                  setHeightDraft(null);
+                }}
+                disabled={!artwork || !decal}
+              >
+                Fill opening
+              </AppButton>
               <AppButton
                 type="button"
                 variant="ghost"
@@ -412,11 +593,13 @@ export function DecalDesigner() {
           </p>
           <p className="mt-1 text-center text-xs text-text-faint">
             Window opening {formatIn(selectedWindow.widthIn)} × {formatIn(selectedWindow.heightIn)} in,
-            approximate. Arrow keys nudge a selected decal.
+            approximate. Arrow keys nudge a selected decal. Shorter side max {DECAL_LIMITS.maxCutAcrossIn} in
+            across the cutter. Longer side max {DECAL_LIMITS.rollLengthFeet} ft.
+            {decal && decalOverhangs(glass, decal) ? " This decal overhangs the opening." : ""}
           </p>
         </section>
 
-        <section className="ws-glass rounded-2xl p-4 sm:p-5" aria-labelledby="spec-heading">
+        <section className="ws-glass rounded-2xl p-4 sm:p-5 lg:col-start-1" aria-labelledby="spec-heading">
           <h2 id="spec-heading" className="text-lg font-semibold text-text-primary">
             Production spec
           </h2>
