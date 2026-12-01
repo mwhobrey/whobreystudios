@@ -1,3 +1,5 @@
+import { DECAL_LIMITS } from "./limits";
+
 /** Inches → centimetres. Used for every production measurement. */
 export const CM_PER_INCH = 2.54;
 
@@ -79,22 +81,111 @@ export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-export function clampDecalToWindow(
-  glass: WindowInches,
-  decal: DecalRect,
-  options?: { minSizeIn?: number },
-): DecalRect {
-  const minSize = options?.minSizeIn ?? MIN_DECAL_INCHES;
-  const widthFloor = Math.min(minSize, glass.widthIn);
-  const heightFloor = Math.min(minSize, glass.heightIn);
-  const widthIn = clamp(decal.widthIn, widthFloor, glass.widthIn);
-  const heightIn = clamp(decal.heightIn, heightFloor, glass.heightIn);
+/**
+ * Shrink a decal until the shorter side fits the cutter and the longer side
+ * fits a vinyl roll. With `lockAspect`, both sides scale together.
+ */
+function finiteInches(value: number): number {
+  if (!Number.isFinite(value) || value < 0) return 0;
+  return value;
+}
+
+export function clampSizeToProduction(
+  widthIn: number,
+  heightIn: number,
+  lockAspect: boolean,
+): { widthIn: number; heightIn: number } {
+  let width = finiteInches(widthIn);
+  let height = finiteInches(heightIn);
+  if (lockAspect) {
+    const aspect = height > 0 ? width / height : 1;
+    if (!Number.isFinite(aspect) || aspect <= 0) {
+      width = MIN_DECAL_INCHES;
+      height = MIN_DECAL_INCHES;
+    } else {
+      const short = Math.min(width, height);
+      const long = Math.max(width, height);
+      let scale = 1;
+      if (short > DECAL_LIMITS.maxCutAcrossIn) scale = Math.min(scale, DECAL_LIMITS.maxCutAcrossIn / short);
+      if (long > DECAL_LIMITS.maxRollLengthIn) scale = Math.min(scale, DECAL_LIMITS.maxRollLengthIn / long);
+      width *= scale;
+      height *= scale;
+      if (width < MIN_DECAL_INCHES || height < MIN_DECAL_INCHES) {
+        if (width <= 0 || height <= 0) {
+          width = MIN_DECAL_INCHES;
+          height = MIN_DECAL_INCHES;
+        } else {
+          const grow = Math.max(MIN_DECAL_INCHES / width, MIN_DECAL_INCHES / height);
+          width *= grow;
+          height *= grow;
+        }
+      }
+    }
+  } else {
+    width = Math.max(width, MIN_DECAL_INCHES);
+    height = Math.max(height, MIN_DECAL_INCHES);
+    for (let pass = 0; pass < 2; pass += 1) {
+      if (Math.max(width, height) > DECAL_LIMITS.maxRollLengthIn) {
+        if (width >= height) width = DECAL_LIMITS.maxRollLengthIn;
+        else height = DECAL_LIMITS.maxRollLengthIn;
+      }
+      if (Math.min(width, height) > DECAL_LIMITS.maxCutAcrossIn) {
+        if (width <= height) width = DECAL_LIMITS.maxCutAcrossIn;
+        else height = DECAL_LIMITS.maxCutAcrossIn;
+      }
+    }
+  }
+  return { widthIn: width, heightIn: height };
+}
+
+/** Keep at least a sliver of the decal on the opening. Size is unchanged, so the rest may overhang. */
+export function clampDecalPosition(glass: WindowInches, decal: DecalRect): DecalRect {
+  const overlapX = Math.min(MIN_DECAL_INCHES, decal.widthIn, glass.widthIn);
+  const overlapY = Math.min(MIN_DECAL_INCHES, decal.heightIn, glass.heightIn);
+  const minX = overlapX - decal.widthIn;
+  const maxX = glass.widthIn - overlapX;
+  const minY = overlapY - decal.heightIn;
+  const maxY = glass.heightIn - overlapY;
   return {
-    xIn: clamp(decal.xIn, 0, Math.max(0, glass.widthIn - widthIn)),
-    yIn: clamp(decal.yIn, 0, Math.max(0, glass.heightIn - heightIn)),
-    widthIn,
-    heightIn,
+    ...decal,
+    xIn: clamp(decal.xIn, Math.min(minX, maxX), Math.max(minX, maxX)),
+    yIn: clamp(decal.yIn, Math.min(minY, maxY), Math.max(minY, maxY)),
   };
+}
+
+export type DecalAlign = "both" | "horizontal" | "vertical";
+
+/**
+ * Center the decal's box in the opening rectangle. Size and aspect stay put.
+ * An axis that fits is clamped inside the opening. An axis larger than the
+ * opening is centered so the overflow is equal on both sides.
+ */
+function centerAxis(size: number, opening: number): number {
+  const centered = (opening - size) / 2;
+  if (size <= opening) return clamp(centered, 0, Math.max(0, opening - size));
+  return clamp(centered, opening - size, 0);
+}
+
+export function centerDecal(glass: WindowInches, decal: DecalRect, align: DecalAlign): DecalRect {
+  return {
+    ...decal,
+    xIn: align === "vertical" ? decal.xIn : centerAxis(decal.widthIn, glass.widthIn),
+    yIn: align === "horizontal" ? decal.yIn : centerAxis(decal.heightIn, glass.heightIn),
+  };
+}
+
+export function decalOverhangs(glass: WindowInches, decal: DecalRect, epsilon = 1e-6): boolean {
+  return (
+    decal.xIn < -epsilon ||
+    decal.yIn < -epsilon ||
+    decal.xIn + decal.widthIn > glass.widthIn + epsilon ||
+    decal.yIn + decal.heightIn > glass.heightIn + epsilon
+  );
+}
+
+export function clampDecalToWindow(glass: WindowInches, decal: DecalRect): DecalRect {
+  const sized = clampSizeToProduction(decal.widthIn, decal.heightIn, false);
+  return clampDecalPosition(glass, { ...decal, widthIn: sized.widthIn, heightIn: sized.heightIn });
 }
 
 /** Largest rectangle of `aspect` (width / height) that fits in the box. */
@@ -143,33 +234,42 @@ export function initialDecalRect(
 }
 
 /**
- * Keep an existing decal when the glass changes. If it still fits, only the
- * position is clamped. If it does not, it is shrunk (aspect-locked when
- * requested) and recentered.
+ * Keep an existing decal when the glass changes. Size stays unless it exceeds
+ * the cutter or the roll. Position is pulled back only far enough to keep a
+ * sliver on the new opening, so a decal may overhang.
  */
 export function fitExistingDecal(
   glass: WindowInches,
   decal: DecalRect,
   lockAspect: boolean,
 ): DecalRect {
-  const tooWide = decal.widthIn > glass.widthIn + 1e-9;
-  const tooTall = decal.heightIn > glass.heightIn + 1e-9;
-  if (!tooWide && !tooTall) return clampDecalToWindow(glass, decal);
-  if (lockAspect) {
-    const aspect = decal.heightIn > 0 ? decal.widthIn / decal.heightIn : 1;
-    const fitted = fitSizeToBox(glass.widthIn, glass.heightIn, aspect);
-    return clampDecalToWindow(glass, {
-      xIn: (glass.widthIn - fitted.widthIn) / 2,
-      yIn: (glass.heightIn - fitted.heightIn) / 2,
-      widthIn: fitted.widthIn,
-      heightIn: fitted.heightIn,
-    });
-  }
-  return clampDecalToWindow(glass, {
+  const sized = clampSizeToProduction(decal.widthIn, decal.heightIn, lockAspect);
+  return clampDecalPosition(glass, {
     xIn: decal.xIn,
     yIn: decal.yIn,
-    widthIn: Math.min(decal.widthIn, glass.widthIn),
-    heightIn: Math.min(decal.heightIn, glass.heightIn),
+    widthIn: sized.widthIn,
+    heightIn: sized.heightIn,
+  });
+}
+
+/** Cover the opening. Aspect lock may overhang one axis, then the cutter limit applies. */
+export function fillWindowDecal(glass: WindowInches, decal: DecalRect, lockAspect: boolean): DecalRect {
+  let width = glass.widthIn;
+  let height = glass.heightIn;
+  if (lockAspect) {
+    const aspect = decal.heightIn > 0 ? decal.widthIn / decal.heightIn : 1;
+    height = width / aspect;
+    if (height < glass.heightIn) {
+      height = glass.heightIn;
+      width = height * aspect;
+    }
+  }
+  const sized = clampSizeToProduction(width, height, lockAspect);
+  return clampDecalPosition(glass, {
+    xIn: (glass.widthIn - sized.widthIn) / 2,
+    yIn: (glass.heightIn - sized.heightIn) / 2,
+    widthIn: sized.widthIn,
+    heightIn: sized.heightIn,
   });
 }
 
@@ -204,30 +304,6 @@ function anchorPoint(origin: DecalRect, handle: ResizeHandle): { x: number; y: n
   return { x, y };
 }
 
-function roomAroundAnchor(
-  glass: WindowInches,
-  anchor: { x: number; y: number },
-  handle: ResizeHandle,
-): { maxWidth: number; maxHeight: number } {
-  const mode = HANDLE_ANCHOR[handle];
-  const maxWidth =
-    mode.horizontal === "end"
-      ? glass.widthIn - anchor.x
-      : mode.horizontal === "start"
-        ? anchor.x
-        : 2 * Math.min(anchor.x, glass.widthIn - anchor.x);
-  const maxHeight =
-    mode.vertical === "end"
-      ? glass.heightIn - anchor.y
-      : mode.vertical === "start"
-        ? anchor.y
-        : 2 * Math.min(anchor.y, glass.heightIn - anchor.y);
-  return {
-    maxWidth: Math.max(0, maxWidth),
-    maxHeight: Math.max(0, maxHeight),
-  };
-}
-
 function placeFromAnchor(
   anchor: { x: number; y: number },
   handle: ResizeHandle,
@@ -254,7 +330,8 @@ function placeFromAnchor(
  * Resize from a handle. `dxIn` / `dyIn` are the pointer delta in inches since
  * pointer-down, and `origin` is the decal at pointer-down. The opposite
  * edge or corner stays fixed. With `lockAspect`, width and height keep
- * `origin`'s ratio. The result stays inside the glass box.
+ * `origin`'s ratio. The result may overhang the opening. The shorter side
+ * stays within the cutter width and the longer side within a vinyl roll.
  */
 export function resizeDecal(args: {
   glass: WindowInches;
@@ -308,25 +385,9 @@ export function resizeDecal(args: {
     if (changesH) height = Math.max(minSize, height);
   }
 
+  const sized = clampSizeToProduction(width, height, lockAspect);
   const anchor = anchorPoint(origin, handle);
-  const room = roomAroundAnchor(glass, anchor, handle);
-
-  if (lockAspect) {
-    const widthScale = room.maxWidth > 0 ? room.maxWidth / width : 0;
-    const heightScale = room.maxHeight > 0 ? room.maxHeight / height : 0;
-    const scale = Math.min(1, widthScale, heightScale);
-    if (Number.isFinite(scale) && scale > 0) {
-      width *= scale;
-      height *= scale;
-    }
-  } else {
-    if (changesW) width = Math.min(width, room.maxWidth);
-    if (changesH) height = Math.min(height, room.maxHeight);
-  }
-
-  return clampDecalToWindow(glass, placeFromAnchor(anchor, handle, width, height), {
-    minSizeIn: Math.min(minSize, glass.widthIn, glass.heightIn),
-  });
+  return clampDecalPosition(glass, placeFromAnchor(anchor, handle, sized.widthIn, sized.heightIn));
 }
 
 /** Resize around the decal's center. Used by the inch inputs. */
@@ -344,19 +405,15 @@ export function resizeAboutCenter(args: {
     if (args.widthIn != null && args.heightIn == null) height = width / aspect;
     else if (args.heightIn != null && args.widthIn == null) width = height * aspect;
     else if (args.widthIn != null) height = width / aspect;
-    if (width > args.glass.widthIn || height > args.glass.heightIn) {
-      const fitted = fitSizeToBox(args.glass.widthIn, args.glass.heightIn, aspect);
-      width = fitted.widthIn;
-      height = fitted.heightIn;
-    }
   }
+  const sized = clampSizeToProduction(width, height, args.lockAspect);
   const centerX = args.decal.xIn + args.decal.widthIn / 2;
   const centerY = args.decal.yIn + args.decal.heightIn / 2;
-  return clampDecalToWindow(args.glass, {
-    xIn: centerX - width / 2,
-    yIn: centerY - height / 2,
-    widthIn: width,
-    heightIn: height,
+  return clampDecalPosition(args.glass, {
+    xIn: centerX - sized.widthIn / 2,
+    yIn: centerY - sized.heightIn / 2,
+    widthIn: sized.widthIn,
+    heightIn: sized.heightIn,
   });
 }
 

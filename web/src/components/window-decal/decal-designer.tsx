@@ -1,26 +1,64 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from "react";
-import { Copy, Download, Lock, LockOpen, RotateCcw, Upload } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type DragEvent } from "react";
+import { AlignCenterHorizontal, AlignCenterVertical, Copy, Crosshair, Download, Lock, LockOpen, RotateCcw, Upload } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { AppButton } from "@/components/ui/app-button";
 import { DECAL_ACCENT } from "@/lib/window-decal/accent";
-import { inchesToCm, initialDecalRect, fitExistingDecal, resizeAboutCenter, type DecalRect } from "@/lib/window-decal/geometry";
+import { inchesToCm, initialDecalRect, fillWindowDecal, resizeAboutCenter, centerDecal, decalOverhangs, type DecalAlign, type DecalRect } from "@/lib/window-decal/geometry";
+import { DECAL_LIMITS, productionLimitMessage } from "@/lib/window-decal/limits";
+import {
+  CLASS_DEFAULT_NOTE,
+  EMPTY_OPENING,
+  NO_VERIFIED_SIZE_NOTE,
+  VERIFIED_GLASS,
+  editOpening,
+  fieldsFromVerified,
+  glassWindowLabel,
+  matchVerifiedGlass,
+  openingAfterDecode,
+  resolveOpeningSize,
+  type GlassEntry,
+  type OpeningFields,
+} from "@/lib/window-decal/glass-data";
+import { validateVin } from "@/lib/window-decal/vin";
+import { decodeVinWithVpic } from "@/lib/window-decal/vpic";
+import { DEFAULT_KEY_TOLERANCE, removeCornerBackground } from "@/lib/window-decal/background-key";
 import { loadArtworkFromFile, type ColorLayer, type LoadedArtwork } from "@/lib/window-decal/load-artwork";
+import { ORACAL_651_SWATCHES, swatchRgb } from "@/lib/window-decal/oracal-651";
+import { assessDecalDetail, downsampleLongEdge } from "@/lib/window-decal/detail";
+import { jpegDataUrl, artworkFromPixels, pixelsFromUrl } from "@/lib/window-decal/raster";
+import { REFERENCE_MAX_CHARS, writeStashedReference } from "@/lib/window-decal/reference-stash";
+import { recolorToVinyl } from "@/lib/window-decal/recolor";
 import { ROUTING_ASSUMPTION, routeProduction } from "@/lib/window-decal/production-routing";
 import { buildProductionSpec, formatProductionSpecJson, formatProductionSpecText } from "@/lib/window-decal/spec";
 import {
   VEHICLES,
-  WINDOW_MEASUREMENT_NOTE,
   getVehicle,
   getVehicleWindow,
   type VehicleWindow,
 } from "@/lib/window-decal/vehicles";
 import { cx } from "@/lib/ui";
+import { DetailModal } from "./detail-modal";
 import { WindowStage } from "./window-stage";
 
 const rootStyle = { "--decal-accent": DECAL_ACCENT } as CSSProperties;
+
+type VinLookup =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "invalid"; message: string }
+  | { status: "error"; message: string }
+  | {
+      status: "ready";
+      year: string;
+      make: string;
+      model: string;
+      bodyClass: string;
+      matches: GlassEntry[];
+      warning: string | null;
+    };
 
 function formatIn(value: number): string {
   return value.toFixed(2);
@@ -63,6 +101,13 @@ export function DecalDesigner() {
   const [windowId, setWindowId] = useState(initialWindow.id);
   const [lockAspect, setLockAspect] = useState(true);
   const [artwork, setArtwork] = useState<LoadedArtwork | null>(null);
+  const [baseArtwork, setBaseArtwork] = useState<LoadedArtwork | null>(null);
+  const [keyTolerance, setKeyTolerance] = useState(DEFAULT_KEY_TOLERANCE);
+  const [removingBackground, setRemovingBackground] = useState(false);
+  const [vinylCode, setVinylCode] = useState<string | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [referenceReady, setReferenceReady] = useState(false);
+  const closeDetail = useCallback(() => setDetailOpen(false), []);
   const [decal, setDecal] = useState<DecalRect | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -72,11 +117,30 @@ export function DecalDesigner() {
   const [heightDraft, setHeightDraft] = useState<string | null>(null);
   const live = useRef(true);
   const reading = useRef(false);
+  const detailRequest = useRef(0);
   const fileRef = useRef<HTMLInputElement>(null);
+  const artworkRef = useRef<LoadedArtwork | null>(null);
+  const baseRef = useRef<LoadedArtwork | null>(null);
+  const colorBaseRef = useRef<LoadedArtwork | null>(null);
+  useEffect(() => {
+    artworkRef.current = artwork;
+    baseRef.current = baseArtwork;
+  }, [artwork, baseArtwork]);
+  const stageRef = useRef<HTMLElement>(null);
+  const [vinInput, setVinInput] = useState("");
+  const [vinLookup, setVinLookup] = useState<VinLookup>({ status: "idle" });
+  const [opening, setOpening] = useState<OpeningFields>(EMPTY_OPENING);
 
   const vehicle = getVehicle(vehicleId) ?? initialVehicle;
   const selectedWindow = getVehicleWindow(vehicle, windowId) ?? vehicle.windows[0]!;
-  const glass = { widthIn: selectedWindow.widthIn, heightIn: selectedWindow.heightIn };
+  const resolved = resolveOpeningSize(opening, selectedWindow);
+  const glass = { widthIn: resolved.widthIn, heightIn: resolved.heightIn };
+  const dimensionSource =
+    resolved.kind === "verified"
+      ? `Verified source · ${opening.source}${opening.partNumber ? ` · ${opening.partNumber}` : ""}`
+      : resolved.kind === "typed"
+        ? "Size you entered"
+        : "Typical class size";
   const route = artwork ? routeProduction(artwork.classification.kind) : null;
 
   useEffect(() => {
@@ -86,12 +150,16 @@ export function DecalDesigner() {
     };
   }, []);
 
-  // Revoke blob URLs when the artwork is replaced and when the designer unmounts.
   useEffect(() => {
     return () => {
-      artwork?.revoke();
+      const shown = artworkRef.current;
+      const base = baseRef.current;
+      shown?.revoke();
+      const colorBase = colorBaseRef.current;
+      if (colorBase && colorBase !== shown && colorBase !== base) colorBase.revoke();
+      if (base && base !== shown) base.revoke();
     };
-  }, [artwork]);
+  }, []);
 
   useEffect(() => {
     if (!copied) return;
@@ -99,28 +167,29 @@ export function DecalDesigner() {
     return () => window.clearTimeout(timer);
   }, [copied]);
 
-  function placeOn(next: VehicleWindow, current = decal) {
-    if (!artwork) return;
-    const box = { widthIn: next.widthIn, heightIn: next.heightIn };
-    setDecal(current ? fitExistingDecal(box, current, lockAspect) : initialDecalRect(box, artwork.aspect));
-    setWidthDraft(null);
-    setHeightDraft(null);
-  }
-
   function selectVehicle(nextId: string) {
     const next = getVehicle(nextId);
     if (!next) return;
     const nextWindow = getVehicleWindow(next, windowId) ?? next.windows[0]!;
     setVehicleId(next.id);
     setWindowId(nextWindow.id);
-    placeOn(nextWindow);
   }
 
   function selectWindow(nextWindowId: string) {
     const nextWindow = getVehicleWindow(vehicle, nextWindowId);
     if (!nextWindow) return;
     setWindowId(nextWindow.id);
-    placeOn(nextWindow);
+  }
+
+  function chooseVerified(entry: GlassEntry) {
+    const next = fieldsFromVerified(entry);
+    setOpening(next);
+    setError(
+      productionLimitMessage(entry.widthIn, entry.heightIn, {
+        widthIn: Number(next.widthIn),
+        heightIn: Number(next.heightIn),
+      }),
+    );
   }
 
   async function acceptFile(file: File | undefined) {
@@ -140,14 +209,97 @@ export function DecalDesigner() {
       setError(result.message);
       return;
     }
+    const previous = artworkRef.current;
+    const previousBase = baseRef.current;
+    if (previous) previous.revoke();
+    if (previousBase && previousBase !== previous) previousBase.revoke();
+    setBaseArtwork(result.artwork);
+    colorBaseRef.current = result.artwork;
     setArtwork(result.artwork);
-    setDecal(initialDecalRect(glass, result.artwork.aspect));
+    setVinylCode(null);
+    setDetailOpen(false);
+    setDecal(glass ? initialDecalRect(glass, result.artwork.aspect) : null);
     setWidthDraft(null);
     setHeightDraft(null);
+    if (window.matchMedia("(max-width: 1023px)").matches) {
+      requestAnimationFrame(() => {
+        stageRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
+    const request = detailRequest.current + 1;
+    detailRequest.current = request;
+    void reviewDetail(result.artwork, request);
+  }
+
+  async function reviewDetail(artwork: LoadedArtwork, request: number) {
+    try {
+      const pixels = await pixelsFromUrl(artwork.objectUrl);
+      if (!live.current || detailRequest.current !== request) return;
+      const sampled = downsampleLongEdge(pixels.data, pixels.width, pixels.height);
+      const assessment = assessDecalDetail(sampled.data, sampled.width, sampled.height);
+      if (!assessment.tooDetailed) {
+        setDetailOpen(false);
+        return;
+      }
+      const dataUrl = jpegDataUrl(pixels.data, pixels.width, pixels.height, REFERENCE_MAX_CHARS);
+      const stored = dataUrl
+        ? writeStashedReference({ filename: "window-decal-reference.jpg", dataUrl })
+        : false;
+      if (!live.current || detailRequest.current !== request) return;
+      setReferenceReady(stored);
+      setDetailOpen(true);
+    } catch {
+      // A failed read leaves the designer usable. The customer can still edit.
+    }
+  }
+
+  async function lookupVin() {
+    const parsed = validateVin(vinInput);
+    if (!parsed.ok) {
+      setVinLookup({ status: "invalid", message: parsed.message });
+      return;
+    }
+    setVinLookup({ status: "loading" });
+    const decoded = await decodeVinWithVpic(parsed.vin);
+    if (!live.current) return;
+    if (!decoded.ok) {
+      setVinLookup({ status: "error", message: decoded.message });
+      return;
+    }
+    const { vehicle: decodedVehicle } = decoded;
+    const matches = matchVerifiedGlass(VERIFIED_GLASS, {
+      year: decodedVehicle.year,
+      make: decodedVehicle.make,
+      model: decodedVehicle.model,
+      body: decodedVehicle.bodyClass,
+    });
+    const warning =
+      decodedVehicle.errorText && !decodedVehicle.errorText.startsWith("0 ")
+        ? decodedVehicle.errorText
+        : null;
+    setOpening((current) => openingAfterDecode(current, matches));
+    setVinLookup({
+      status: "ready",
+      year: decodedVehicle.year,
+      make: decodedVehicle.make,
+      model: decodedVehicle.model,
+      bodyClass: decodedVehicle.bodyClass,
+      matches,
+      warning,
+    });
   }
 
   function clearArtwork() {
+    const shown = artworkRef.current;
+    const base = baseRef.current;
+    const colorBase = colorBaseRef.current;
+    shown?.revoke();
+    if (colorBase && colorBase !== shown && colorBase !== base) colorBase.revoke();
+    if (base && base !== shown) base.revoke();
+    colorBaseRef.current = null;
     setArtwork(null);
+    setBaseArtwork(null);
+    setVinylCode(null);
     setDecal(null);
     setWidthDraft(null);
     setHeightDraft(null);
@@ -156,17 +308,106 @@ export function DecalDesigner() {
   }
 
   function resetPlacement() {
-    if (!artwork) return;
+    if (!artwork || !glass) return;
     setDecal(initialDecalRect(glass, artwork.aspect));
     setWidthDraft(null);
     setHeightDraft(null);
   }
 
-  function commitSize(edited: "width" | "height", raw: string) {
+  function alignDecal(align: DecalAlign) {
     if (!decal) return;
+    setDecal(centerDecal(glass, decal, align));
+  }
+
+  async function paintFrom(source: LoadedArtwork, pixels: Uint8ClampedArray, width: number, height: number) {
+    const next = await artworkFromPixels(source, pixels, width, height);
+    const shown = artworkRef.current;
+    if (shown && shown !== source && shown !== baseRef.current) shown.revoke();
+    setArtwork(next);
+    return next;
+  }
+
+  async function removeBackground() {
+    const source = baseRef.current;
+    if (!source || removingBackground) return;
+    setRemovingBackground(true);
+    setError(null);
+    try {
+      const raster = await pixelsFromUrl(source.objectUrl);
+      const keyed = removeCornerBackground(raster.data, raster.width, raster.height, keyTolerance);
+      const next = await paintFrom(source, keyed, raster.width, raster.height);
+      const previousCutout = colorBaseRef.current;
+      if (previousCutout && previousCutout !== source) previousCutout.revoke();
+      colorBaseRef.current = next;
+      setVinylCode(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Couldn't remove the background.");
+    } finally {
+      setRemovingBackground(false);
+    }
+  }
+
+  function restoreOriginalArtwork() {
+    const base = baseRef.current;
+    if (!base) return;
+    const shown = artworkRef.current;
+    const colorBase = colorBaseRef.current;
+    if (shown && shown !== base) shown.revoke();
+    if (colorBase && colorBase !== base && colorBase !== shown) colorBase.revoke();
+    colorBaseRef.current = base;
+    setArtwork(base);
+    setVinylCode(null);
+  }
+
+  function restoreOriginalColors() {
+    const colorBase = colorBaseRef.current ?? baseRef.current;
+    if (!colorBase) return;
+    const shown = artworkRef.current;
+    if (shown && shown !== colorBase && shown !== baseRef.current) shown.revoke();
+    setArtwork(colorBase);
+    setVinylCode(null);
+  }
+
+  async function applyVinyl(code: string) {
+    const source = colorBaseRef.current ?? baseRef.current;
+    if (!source || removingBackground) return;
+    const swatch = ORACAL_651_SWATCHES.find((entry) => entry.code === code);
+    if (!swatch) return;
+    setRemovingBackground(true);
+    setError(null);
+    try {
+      const raster = await pixelsFromUrl(source.objectUrl);
+      const painted = recolorToVinyl(raster.data, swatchRgb(swatch));
+      await paintFrom(source, painted, raster.width, raster.height);
+      setVinylCode(code);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Couldn't recolor the artwork.");
+    } finally {
+      setRemovingBackground(false);
+    }
+  }
+
+  function applySize(requestedWidth: number, requestedHeight: number, next: DecalRect) {
+    setDecal(next);
+    setError(productionLimitMessage(requestedWidth, requestedHeight, next));
+  }
+
+  function commitSize(edited: "width" | "height", raw: string) {
+    if (!decal || !glass) return;
     const value = Number(raw);
     if (!Number.isFinite(value) || value <= 0) return;
-    setDecal(
+    const requestedWidth = edited === "width" ? value : decal.widthIn;
+    const requestedHeight = edited === "height" ? value : decal.heightIn;
+    let intendedWidth = requestedWidth;
+    let intendedHeight = requestedHeight;
+    if (lockAspect && decal.heightIn > 0) {
+      const aspect = decal.widthIn / decal.heightIn;
+      if (edited === "width") intendedHeight = value / aspect;
+      else intendedWidth = value * aspect;
+    }
+    applySize(
+      intendedWidth,
+      intendedHeight,
       resizeAboutCenter({
         glass,
         decal,
@@ -177,7 +418,7 @@ export function DecalDesigner() {
   }
 
   function makeSpec() {
-    if (!artwork || !decal) return null;
+    if (!artwork || !decal || !glass) return null;
     return buildProductionSpec({
       generatedAt: new Date().toISOString(),
       sourceFileName: artwork.filename,
@@ -188,6 +429,7 @@ export function DecalDesigner() {
       windowLabel: selectedWindow.label,
       glass,
       decal,
+      dimensionSource,
       colorKind: artwork.classification.kind,
       dominantColors: artwork.classification.dominantColors,
     });
@@ -226,17 +468,17 @@ export function DecalDesigner() {
     link.click();
   }
 
-  function onDrop(event: DragEvent<HTMLLabelElement>) {
+  function onDrop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
     setDragOver(false);
     void acceptFile(event.dataTransfer.files[0]);
   }
 
   return (
-    <div className="space-y-6" style={rootStyle}>
-      <label
+    <div className="min-w-0 space-y-6 overflow-x-hidden" style={rootStyle}>
+      <div
         className={cx(
-          "ws-glass flex cursor-pointer flex-col items-center gap-3 rounded-2xl border border-dashed px-6 py-8 text-center transition",
+          "ws-glass flex items-center gap-3 rounded-2xl border border-dashed px-3 py-2",
           dragOver ? "border-[color:var(--decal-accent)]" : "border-[color:var(--border-strong)]",
         )}
         onDragEnter={(event) => {
@@ -250,23 +492,12 @@ export function DecalDesigner() {
         onDragLeave={() => setDragOver(false)}
         onDrop={onDrop}
       >
-        <span
-          className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[color:var(--border-default)]"
-          style={{ color: DECAL_ACCENT }}
-        >
-          <Upload className="h-5 w-5" aria-hidden="true" />
-        </span>
-        <span className="text-sm font-medium text-text-primary">
-          {busy ? "Reading artwork…" : "Upload artwork"}
-        </span>
-        <span className="max-w-md text-sm text-text-muted">
-          PNG, JPG, SVG, or WebP. Up to 10 MB and {6000}×{6000} pixels. The file stays in this
-          browser — nothing is uploaded.
-        </span>
         <input
           ref={fileRef}
+          id="decal-file"
           type="file"
           accept="image/png,image/jpeg,image/webp,image/svg+xml,.png,.jpg,.jpeg,.webp,.svg"
+          aria-label="Upload decal artwork. PNG, JPG, SVG, or WebP, up to 10 megabytes."
           className="sr-only"
           disabled={busy}
           onChange={(event) => {
@@ -275,15 +506,186 @@ export function DecalDesigner() {
             void acceptFile(file);
           }}
         />
-      </label>
+        {artwork ? (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={artwork.objectUrl}
+              alt=""
+              className="h-12 w-12 shrink-0 rounded-lg bg-[color:var(--surface-sunken)] object-contain"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium text-text-primary">{artwork.filename}</p>
+              <p className="text-xs text-text-faint">Uploaded. The file stays in this browser.</p>
+            </div>
+            <button
+              type="button"
+              aria-label={`Replace ${artwork.filename}`}
+              className="ws-focus-ring rounded-lg px-2 py-1 text-sm font-medium text-[color:var(--decal-accent)]"
+              onClick={() => fileRef.current?.click()}
+            >
+              Replace
+            </button>
+            <button
+              type="button"
+              aria-label={`Remove ${artwork.filename}`}
+              className="ws-focus-ring rounded-lg px-2 py-1 text-sm font-medium text-text-muted hover:text-text-primary"
+              onClick={clearArtwork}
+            >
+              Remove
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            aria-label="Upload artwork. PNG, JPG, SVG, or WebP, up to 10 megabytes."
+            className="ws-focus-ring flex min-w-0 flex-1 items-center gap-3 rounded-xl py-1 text-left"
+            onClick={() => fileRef.current?.click()}
+          >
+            <span
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[color:var(--border-default)]"
+              style={{ color: DECAL_ACCENT }}
+            >
+              <Upload className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-medium text-text-primary">
+                {busy ? "Reading artwork…" : "Upload artwork"}
+              </span>
+              <span className="block truncate text-xs text-text-muted">
+                PNG, JPG, SVG, or WebP. Up to 10 MB. Nothing is uploaded to a server.
+              </span>
+            </span>
+          </button>
+        )}
+      </div>
 
       {error ? <AlertBanner tone="error">{error}</AlertBanner> : null}
 
-      <section className="ws-glass rounded-2xl p-4 sm:p-6" aria-labelledby="vehicle-heading">
+      <div className="grid min-w-0 items-start gap-6 lg:grid-cols-2">
+      <section className="ws-glass min-w-0 rounded-2xl p-4 sm:p-6 lg:col-start-1" aria-labelledby="vehicle-heading">
         <h2 id="vehicle-heading" className="text-lg font-semibold text-text-primary">
           Vehicle
         </h2>
         <p className="mt-1 text-sm text-text-muted">{vehicle.classHint}</p>
+        <form
+          className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-end"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void lookupVin();
+          }}
+        >
+          <label className="block min-w-0 flex-1 text-xs text-text-faint">
+            VIN, optional
+            <input
+              value={vinInput}
+              onChange={(event) => setVinInput(event.target.value.toUpperCase())}
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
+              maxLength={20}
+              inputMode="text"
+              placeholder="17 characters"
+              aria-invalid={vinLookup.status === "invalid"}
+              aria-describedby={
+                vinLookup.status === "invalid" || vinLookup.status === "error"
+                  ? "vin-note vin-error"
+                  : "vin-note"
+              }
+              className="ws-input ws-focus-ring mt-1 w-full min-w-0 font-mono uppercase"
+            />
+          </label>
+          <button
+            type="submit"
+            aria-label="Look up this VIN"
+            className="ws-focus-ring shrink-0 rounded-lg px-3 py-2 text-sm font-medium text-[color:var(--brand-on-primary)]"
+            style={{ backgroundColor: DECAL_ACCENT }}
+            disabled={vinLookup.status === "loading"}
+          >
+            {vinLookup.status === "loading" ? "Looking up…" : "Look up VIN"}
+          </button>
+        </form>
+        <p id="vin-note" className="mt-2 text-xs leading-relaxed text-text-faint">
+          Optional. A VIN looks up the year, make, and model. Window sizes still need a check on the vehicle.
+        </p>
+        {vinLookup.status === "invalid" || vinLookup.status === "error" ? (
+          <p id="vin-error" role="alert" className="mt-2 text-sm font-medium text-[color:var(--status-danger-fg)]">
+            {vinLookup.message}
+          </p>
+        ) : vinLookup.status === "ready" ? (
+          <p className="mt-2 text-sm text-text-primary" role="status">
+            {vinLookup.year} {vinLookup.make} {vinLookup.model}
+            {vinLookup.bodyClass ? ` · ${vinLookup.bodyClass}` : ""}
+            {vinLookup.warning ? ` ${vinLookup.warning}` : ""}
+          </p>
+        ) : null}
+        {vinLookup.status === "ready" && vinLookup.matches.length === 0 ? (
+          <p className="mt-2 text-sm text-text-primary" role="status">
+            {NO_VERIFIED_SIZE_NOTE}
+          </p>
+        ) : null}
+        {vinLookup.status === "ready" && vinLookup.matches.length > 0 ? (
+          <div className="mt-3">
+            <p className="text-sm font-medium text-text-primary">Verified windows</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {vinLookup.matches.map((entry) => (
+                <button
+                  key={`${entry.window}-${entry.partNumber ?? entry.source}`}
+                  type="button"
+                  className="ws-focus-ring rounded-lg border border-[color:var(--border-default)] px-3 py-2 text-left text-sm"
+                  onClick={() => chooseVerified(entry)}
+                >
+                  {glassWindowLabel(entry.window)}
+                  <span className="mt-1 block text-xs text-text-faint">
+                    {entry.widthIn} × {entry.heightIn} in
+                    {entry.partNumber ? ` · ${entry.partNumber}` : ""}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <label className="block min-w-0 text-xs text-text-faint">
+            <span className="flex flex-wrap items-center gap-1.5">
+              Opening width (in)
+              <span className="rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-text-faint">
+                Optional
+              </span>
+            </span>
+            <input
+              className="ws-input ws-focus-ring mt-1 w-full min-w-0"
+              aria-label="Opening width in inches, optional"
+              inputMode="decimal"
+              placeholder={formatIn(selectedWindow.widthIn)}
+              value={opening.widthIn}
+              onChange={(event) => setOpening(editOpening(opening, "widthIn", event.target.value))}
+            />
+          </label>
+          <label className="block min-w-0 text-xs text-text-faint">
+            <span className="flex flex-wrap items-center gap-1.5">
+              Opening height (in)
+              <span className="rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-text-faint">
+                Optional
+              </span>
+            </span>
+            <input
+              className="ws-input ws-focus-ring mt-1 w-full min-w-0"
+              aria-label="Opening height in inches, optional"
+              inputMode="decimal"
+              placeholder={formatIn(selectedWindow.heightIn)}
+              value={opening.heightIn}
+              onChange={(event) => setOpening(editOpening(opening, "heightIn", event.target.value))}
+            />
+          </label>
+        </div>
+        <p className="mt-2 text-xs leading-relaxed text-text-muted">
+          {resolved.kind === "verified"
+            ? `Verified source: ${opening.source}${opening.partNumber ? `. Part ${opening.partNumber}.` : "."} You can change these if you want.`
+            : resolved.kind === "typed"
+              ? "Using the size you entered."
+              : CLASS_DEFAULT_NOTE}
+        </p>
         <div className="mt-4 flex flex-wrap gap-2" role="radiogroup" aria-label="Vehicle type">
           {VEHICLES.map((entry) => {
             const selected = entry.id === vehicle.id;
@@ -332,9 +734,6 @@ export function DecalDesigner() {
               >
                 <WindowThumb glass={entry} selected={selected} />
                 <span className="mt-2 block text-sm font-medium text-text-primary">{entry.label}</span>
-                <span className="ws-mono mt-1 block text-[11px] text-text-faint">
-                  {formatIn(entry.widthIn)} × {formatIn(entry.heightIn)} in
-                </span>
               </button>
             );
           })}
@@ -342,11 +741,17 @@ export function DecalDesigner() {
         {selectedWindow.note ? (
           <p className="mt-3 text-sm text-text-muted">{selectedWindow.note}</p>
         ) : null}
-        <p className="mt-3 text-xs leading-relaxed text-text-faint">{WINDOW_MEASUREMENT_NOTE}</p>
+        <p className="mt-3 text-xs leading-relaxed text-text-faint">
+          The outline is a typical shape for this class. Type a size, or pick a verified window, if you want a different opening.
+        </p>
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,0.8fr)]">
-        <section className="ws-glass rounded-2xl p-4 sm:p-5" aria-labelledby="stage-heading">
+        <section
+          ref={stageRef}
+          id="decal-stage"
+          className="ws-glass scroll-mt-6 rounded-2xl p-4 sm:p-5 lg:col-start-2 lg:row-start-1 lg:row-span-2"
+          aria-labelledby="stage-heading"
+        >
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <h2 id="stage-heading" className="text-lg font-semibold text-text-primary">
               {selectedWindow.label}
@@ -355,7 +760,7 @@ export function DecalDesigner() {
               <label className="inline-flex items-center gap-2 text-sm text-text-secondary">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 accent-[color:var(--decal-accent)]"
+                  className="ws-focus-ring h-4 w-4 accent-[color:var(--decal-accent)]"
                   checked={lockAspect}
                   onChange={(event) => setLockAspect(event.target.checked)}
                 />
@@ -370,6 +775,66 @@ export function DecalDesigner() {
                 type="button"
                 variant="ghost"
                 size="sm"
+                aria-label="Fill the window opening with the decal"
+                onClick={() => {
+                  if (!decal || !glass) return;
+                  const aspect = decal.heightIn > 0 ? decal.widthIn / decal.heightIn : 1;
+                  let requestedWidth = glass.widthIn;
+                  let requestedHeight = glass.heightIn;
+                  if (lockAspect) {
+                    requestedHeight = requestedWidth / aspect;
+                    if (requestedHeight < glass.heightIn) {
+                      requestedHeight = glass.heightIn;
+                      requestedWidth = requestedHeight * aspect;
+                    }
+                  }
+                  const next = fillWindowDecal(glass, decal, lockAspect);
+                  applySize(requestedWidth, requestedHeight, next);
+                  setWidthDraft(null);
+                  setHeightDraft(null);
+                }}
+                disabled={!artwork || !decal}
+              >
+                Fill opening
+              </AppButton>
+              <AppButton
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label="Center the decal in the opening"
+                onClick={() => alignDecal("both")}
+                disabled={!decal}
+                iconLeft={<Crosshair className="h-3.5 w-3.5" />}
+              >
+                Center
+              </AppButton>
+              <AppButton
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label="Center the decal horizontally in the opening"
+                onClick={() => alignDecal("horizontal")}
+                disabled={!decal}
+                iconLeft={<AlignCenterHorizontal className="h-3.5 w-3.5" />}
+              >
+                Center horizontally
+              </AppButton>
+              <AppButton
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label="Center the decal vertically in the opening"
+                onClick={() => alignDecal("vertical")}
+                disabled={!decal}
+                iconLeft={<AlignCenterVertical className="h-3.5 w-3.5" />}
+              >
+                Center vertically
+              </AppButton>
+              <AppButton
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label="Reset decal placement"
                 onClick={resetPlacement}
                 disabled={!artwork}
                 iconLeft={<RotateCcw className="h-3.5 w-3.5" />}
@@ -379,11 +844,104 @@ export function DecalDesigner() {
             </div>
           </div>
 
+          {artwork ? (
+            <div className="mb-4 space-y-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  className="ws-focus-ring rounded-lg px-3 py-2 text-sm font-medium text-[color:var(--brand-on-primary)] disabled:opacity-60"
+                  style={{ backgroundColor: DECAL_ACCENT }}
+                  aria-label="Remove background"
+                  aria-describedby="remove-background-note"
+                  disabled={removingBackground}
+                  onClick={() => void removeBackground()}
+                >
+                  {removingBackground ? "Working…" : "Remove background"}
+                </button>
+                <button
+                  type="button"
+                  className="ws-focus-ring rounded-lg px-3 py-2 text-sm font-medium text-text-secondary disabled:opacity-60"
+                  aria-label="Restore the original artwork"
+                  disabled={removingBackground || artwork === baseArtwork}
+                  onClick={restoreOriginalArtwork}
+                >
+                  Restore original
+                </button>
+                <label className="flex min-w-0 items-center gap-2 text-xs text-text-faint">
+                  Tolerance
+                  <input
+                    type="range"
+                    min={0}
+                    max={90}
+                    value={keyTolerance}
+                    aria-label="Background color tolerance"
+                    className="ws-focus-ring w-28"
+                    onChange={(event) => setKeyTolerance(Number(event.target.value))}
+                  />
+                </label>
+              </div>
+              <p id="remove-background-note" className="text-xs text-text-faint">
+                This works best on a plain logo or graphic with a solid background, not a photo. Photos
+                usually are not a good fit for a cut vinyl decal.
+              </p>
+              <p className="text-xs text-text-faint" role="status">
+                {removingBackground
+                  ? "Working in this browser. The file is not uploaded."
+                  : "Background removal runs in this browser from the corner color. Nothing is uploaded."}
+              </p>
+              <div>
+                <p id="vinyl-swatches-label" className="text-sm font-medium text-text-primary">
+                  Oracal 651 color
+                </p>
+                <p className="text-xs text-text-faint">Swatch colors are approximate sRGB published by ORAFOL, not measured vinyl.</p>
+                <div
+                  className="mt-2 grid max-h-40 grid-cols-2 gap-1 overflow-y-auto overscroll-contain pr-1 sm:grid-cols-3"
+                  role="listbox"
+                  aria-labelledby="vinyl-swatches-label"
+                >
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={vinylCode === null}
+                    className="ws-focus-ring rounded-lg border border-[color:var(--border-default)] px-2 py-1 text-xs"
+                    onClick={() => restoreOriginalColors()}
+                  >
+                    Original colors
+                  </button>
+                  {ORACAL_651_SWATCHES.map((swatch) => (
+                    <button
+                      key={swatch.code}
+                      type="button"
+                      role="option"
+                      aria-selected={vinylCode === swatch.code}
+                      aria-label={`${swatch.code} ${swatch.name}`}
+                      className="ws-focus-ring inline-flex min-w-0 items-center gap-1.5 rounded-lg border px-1.5 py-1 text-left text-[11px]"
+                      style={{
+                        borderColor: vinylCode === swatch.code ? DECAL_ACCENT : "var(--border-default)",
+                      }}
+                      disabled={removingBackground}
+                      onClick={() => void applyVinyl(swatch.code)}
+                    >
+                      <span
+                        className="h-4 w-4 rounded border border-white/30"
+                        style={{ backgroundColor: swatch.hex }}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">
+                        {swatch.code} {swatch.name}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : null}
+
           <WindowStage
-            key={`${vehicle.id}:${selectedWindow.id}`}
+            key={`${vehicle.id}:${selectedWindow.id}:${glass.widthIn}:${glass.heightIn}`}
             label={`${vehicle.label} ${selectedWindow.label}`}
-            widthIn={selectedWindow.widthIn}
-            heightIn={selectedWindow.heightIn}
+            widthIn={glass.widthIn}
+            heightIn={glass.heightIn}
             outline={selectedWindow.outline}
             decal={artwork ? decal : null}
             imageUrl={artwork?.objectUrl ?? null}
@@ -411,22 +969,25 @@ export function DecalDesigner() {
             )}
           </p>
           <p className="mt-1 text-center text-xs text-text-faint">
-            Window opening {formatIn(selectedWindow.widthIn)} × {formatIn(selectedWindow.heightIn)} in,
-            approximate. Arrow keys nudge a selected decal.
+            {`Window opening ${formatIn(glass.widthIn)} × ${formatIn(glass.heightIn)} in. ${dimensionSource}.`}{" "}
+            Arrow keys nudge a selected decal. Shorter side max {DECAL_LIMITS.maxCutAcrossIn} in across the
+            cutter. Longer side max {DECAL_LIMITS.rollLengthFeet} ft.
+            {decal && decalOverhangs(glass, decal) ? " This decal overhangs the opening." : ""}
           </p>
         </section>
 
-        <section className="ws-glass rounded-2xl p-4 sm:p-5" aria-labelledby="spec-heading">
+        <section className="ws-glass rounded-2xl p-4 sm:p-5 lg:col-start-1" aria-labelledby="spec-heading">
           <h2 id="spec-heading" className="text-lg font-semibold text-text-primary">
             Production spec
           </h2>
-          {decal && artwork ? (
+          {decal && artwork && glass ? (
             <div className="mt-4 space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <label className="block text-xs text-text-faint">
                   Width (in)
                   <input
-                    className="ws-input mt-1"
+                    className="ws-input ws-focus-ring mt-1 w-full min-w-0"
+                    aria-label="Decal width in inches"
                     inputMode="decimal"
                     value={widthDraft ?? formatIn(decal.widthIn)}
                     onFocus={() => setWidthDraft(formatIn(decal.widthIn))}
@@ -440,7 +1001,8 @@ export function DecalDesigner() {
                 <label className="block text-xs text-text-faint">
                   Height (in)
                   <input
-                    className="ws-input mt-1"
+                    className="ws-input ws-focus-ring mt-1 w-full min-w-0"
+                    aria-label="Decal height in inches"
                     inputMode="decimal"
                     value={heightDraft ?? formatIn(decal.heightIn)}
                     onFocus={() => setHeightDraft(formatIn(decal.heightIn))}
@@ -514,14 +1076,13 @@ export function DecalDesigner() {
             </div>
           ) : (
             <p className="mt-3 text-sm text-text-muted">
-              Window opening {formatIn(selectedWindow.widthIn)} × {formatIn(selectedWindow.heightIn)} in
-              ({formatIn(inchesToCm(selectedWindow.widthIn))} × {formatIn(inchesToCm(selectedWindow.heightIn))} cm).
               Upload artwork to measure the decal.
             </p>
           )}
         </section>
       </div>
 
+      <DetailModal open={detailOpen} referenceReady={referenceReady} onClose={closeDetail} />
       {artwork && route ? (
         <section className="ws-glass rounded-2xl p-4 sm:p-6" aria-labelledby="color-heading">
           <div className="flex flex-wrap items-center gap-3">
