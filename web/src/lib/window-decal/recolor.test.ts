@@ -20,20 +20,30 @@ describe("vinyl recolor", () => {
   });
 
   it("uses only the colors in the validated Oracal 651 list", () => {
-    const codes = new Set(ORACAL_651_SWATCHES.map((swatch) => swatch.code));
-    assert.equal(codes.size, ORACAL_651_SWATCHES.length);
-    for (const code of ["010", "070", "031", "021", "057", "051", "068", "034", "073", "090", "091"]) {
-      assert.equal(codes.has(code), true);
+    const codes = ORACAL_651_SWATCHES.map((swatch) => swatch.code);
+    assert.equal(new Set(codes).size, codes.length);
+    assert.equal(codes.length, 80);
+    assert.deepEqual(codes.slice(0, 4), ["000", "010", "010M", "020"]);
+    assert.equal(codes.at(-1), "092");
+    for (const swatch of ORACAL_651_SWATCHES) {
+      assert.match(swatch.code, /^\d{3}M?$/);
+      assert.match(swatch.hex, /^#[0-9a-f]{6}$/);
+      assert.equal(swatch.approximate, true);
+      assert.ok(swatch.name.length > 0);
     }
     const red = ORACAL_651_SWATCHES.find((swatch) => swatch.code === "031");
     assert.ok(red);
-    assert.equal(red.approximate, true);
+    assert.equal(red.name, "red");
     assert.deepEqual(swatchRgb(red), { r: 176, g: 0, b: 13 });
-    const gentian = ORACAL_651_SWATCHES.find((swatch) => swatch.code === "051");
-    assert.equal(gentian?.name, "Gentian blue");
-    const green = ORACAL_651_SWATCHES.find((swatch) => swatch.code === "061");
-    assert.equal(green?.name, "Green");
-    const rejected = parseOracalSwatches([{ code: "010", name: "White", hex: "white", approximate: true }]);
+    assert.equal(ORACAL_651_SWATCHES.find((swatch) => swatch.code === "051")?.name, "gentian blue");
+    assert.equal(ORACAL_651_SWATCHES.find((swatch) => swatch.code === "061")?.name, "green");
+    assert.equal(ORACAL_651_SWATCHES.find((swatch) => swatch.code === "010M")?.name, "matte white");
+    const rejected = parseOracalSwatches([{ code: "010", name: "white", hex: "white", approximate: true }]);
     assert.equal(rejected.success, false);
+    const duplicate = parseOracalSwatches([
+      { code: "010", name: "white", hex: "#e6e9ee", approximate: true },
+      { code: "010", name: "white", hex: "#e6e9ee", approximate: true },
+    ]);
+    assert.equal(duplicate.success, false);
   });
 });

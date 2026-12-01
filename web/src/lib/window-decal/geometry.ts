@@ -153,6 +153,27 @@ export function clampDecalPosition(glass: WindowInches, decal: DecalRect): Decal
   };
 }
 
+export type DecalAlign = "both" | "horizontal" | "vertical";
+
+/**
+ * Center the decal's box in the opening rectangle. Size and aspect stay put.
+ * An axis that fits is clamped inside the opening. An axis larger than the
+ * opening is centered so the overflow is equal on both sides.
+ */
+function centerAxis(size: number, opening: number): number {
+  const centered = (opening - size) / 2;
+  if (size <= opening) return clamp(centered, 0, Math.max(0, opening - size));
+  return clamp(centered, opening - size, 0);
+}
+
+export function centerDecal(glass: WindowInches, decal: DecalRect, align: DecalAlign): DecalRect {
+  return {
+    ...decal,
+    xIn: align === "vertical" ? decal.xIn : centerAxis(decal.widthIn, glass.widthIn),
+    yIn: align === "horizontal" ? decal.yIn : centerAxis(decal.heightIn, glass.heightIn),
+  };
+}
+
 export function decalOverhangs(glass: WindowInches, decal: DecalRect, epsilon = 1e-6): boolean {
   return (
     decal.xIn < -epsilon ||

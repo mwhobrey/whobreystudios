@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type DragEvent } from "react";
-import { Copy, Download, Lock, LockOpen, RotateCcw, Upload } from "lucide-react";
+import { AlignCenterHorizontal, AlignCenterVertical, Copy, Crosshair, Download, Lock, LockOpen, RotateCcw, Upload } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { AppButton } from "@/components/ui/app-button";
 import { DECAL_ACCENT } from "@/lib/window-decal/accent";
-import { inchesToCm, initialDecalRect, fillWindowDecal, resizeAboutCenter, decalOverhangs, type DecalRect } from "@/lib/window-decal/geometry";
+import { inchesToCm, initialDecalRect, fillWindowDecal, resizeAboutCenter, centerDecal, decalOverhangs, type DecalAlign, type DecalRect } from "@/lib/window-decal/geometry";
 import { DECAL_LIMITS, productionLimitMessage } from "@/lib/window-decal/limits";
 import {
   CLASS_DEFAULT_NOTE,
@@ -312,6 +312,11 @@ export function DecalDesigner() {
     setDecal(initialDecalRect(glass, artwork.aspect));
     setWidthDraft(null);
     setHeightDraft(null);
+  }
+
+  function alignDecal(align: DecalAlign) {
+    if (!decal) return;
+    setDecal(centerDecal(glass, decal, align));
   }
 
   async function paintFrom(source: LoadedArtwork, pixels: Uint8ClampedArray, width: number, height: number) {
@@ -796,6 +801,39 @@ export function DecalDesigner() {
                 type="button"
                 variant="ghost"
                 size="sm"
+                aria-label="Center the decal in the opening"
+                onClick={() => alignDecal("both")}
+                disabled={!decal}
+                iconLeft={<Crosshair className="h-3.5 w-3.5" />}
+              >
+                Center
+              </AppButton>
+              <AppButton
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label="Center the decal horizontally in the opening"
+                onClick={() => alignDecal("horizontal")}
+                disabled={!decal}
+                iconLeft={<AlignCenterHorizontal className="h-3.5 w-3.5" />}
+              >
+                Center horizontally
+              </AppButton>
+              <AppButton
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label="Center the decal vertically in the opening"
+                onClick={() => alignDecal("vertical")}
+                disabled={!decal}
+                iconLeft={<AlignCenterVertical className="h-3.5 w-3.5" />}
+              >
+                Center vertically
+              </AppButton>
+              <AppButton
+                type="button"
+                variant="ghost"
+                size="sm"
                 aria-label="Reset decal placement"
                 onClick={resetPlacement}
                 disabled={!artwork}
@@ -855,8 +893,12 @@ export function DecalDesigner() {
                 <p id="vinyl-swatches-label" className="text-sm font-medium text-text-primary">
                   Oracal 651 color
                 </p>
-                <p className="text-xs text-text-faint">Swatch colors are approximate sRGB, not measured vinyl.</p>
-                <div className="mt-2 flex flex-wrap gap-2" role="listbox" aria-labelledby="vinyl-swatches-label">
+                <p className="text-xs text-text-faint">Swatch colors are approximate sRGB published by ORAFOL, not measured vinyl.</p>
+                <div
+                  className="mt-2 grid max-h-40 grid-cols-2 gap-1 overflow-y-auto overscroll-contain pr-1 sm:grid-cols-3"
+                  role="listbox"
+                  aria-labelledby="vinyl-swatches-label"
+                >
                   <button
                     type="button"
                     role="option"
@@ -873,7 +915,7 @@ export function DecalDesigner() {
                       role="option"
                       aria-selected={vinylCode === swatch.code}
                       aria-label={`${swatch.code} ${swatch.name}`}
-                      className="ws-focus-ring inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs"
+                      className="ws-focus-ring inline-flex min-w-0 items-center gap-1.5 rounded-lg border px-1.5 py-1 text-left text-[11px]"
                       style={{
                         borderColor: vinylCode === swatch.code ? DECAL_ACCENT : "var(--border-default)",
                       }}
@@ -885,7 +927,9 @@ export function DecalDesigner() {
                         style={{ backgroundColor: swatch.hex }}
                         aria-hidden="true"
                       />
-                      {swatch.code} {swatch.name}
+                      <span className="truncate">
+                        {swatch.code} {swatch.name}
+                      </span>
                     </button>
                   ))}
                 </div>

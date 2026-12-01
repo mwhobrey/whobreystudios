@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   CM_PER_INCH,
+  centerDecal,
   clampDecalToWindow,
   fitExistingDecal,
   fillWindowDecal,
@@ -77,6 +78,38 @@ describe("placement math", () => {
     close(square.heightIn, 8.1);
     close(square.xIn, (48 - 8.1) / 2);
     close(square.yIn, (18 - 8.1) / 2);
+  });
+});
+
+describe("center in the opening", () => {
+  const glass: WindowInches = { widthIn: 40, heightIn: 20 };
+  const parked: DecalRect = { xIn: 2, yIn: 1, widthIn: 10, heightIn: 6 };
+
+  it("centers both axes and keeps the size", () => {
+    const next = centerDecal(glass, parked, "both");
+    closeRect(next, { xIn: 15, yIn: 7, widthIn: 10, heightIn: 6 });
+    assert.equal(rectInsideWindow(glass, next), true);
+  });
+
+  it("centers horizontally and leaves the vertical position", () => {
+    const next = centerDecal(glass, parked, "horizontal");
+    closeRect(next, { xIn: 15, yIn: 1, widthIn: 10, heightIn: 6 });
+  });
+
+  it("centers vertically and leaves the horizontal position", () => {
+    const next = centerDecal(glass, parked, "vertical");
+    closeRect(next, { xIn: 2, yIn: 7, widthIn: 10, heightIn: 6 });
+  });
+
+  it("centers an axis that is larger than the opening with equal overhang", () => {
+    const wide: DecalRect = { xIn: 4, yIn: 1, widthIn: 50, heightIn: 4 };
+    const next = centerDecal(glass, wide, "both");
+    close(next.widthIn, 50);
+    close(next.heightIn, 4);
+    close(next.xIn, -5);
+    close(next.yIn, 8);
+    close(next.xIn + next.widthIn - glass.widthIn, -next.xIn);
+    assert.equal(rectInsideWindow(glass, next), false);
   });
 });
 
