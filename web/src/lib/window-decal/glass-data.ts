@@ -80,7 +80,19 @@ export type GlassQuery = {
   body?: string | null;
 };
 
-export const NO_VERIFIED_SIZE_NOTE = "No verified size for this vehicle yet. Enter your measurements.";
+export const NO_VERIFIED_SIZE_NOTE =
+  "No verified size for this vehicle yet. A typical class size is shown, and you can type your own.";
+
+/** Shown when the canvas is using the vehicle-class opening, not a typed or verified size. */
+export const CLASS_DEFAULT_NOTE = "Typical size for this vehicle class; measure for an exact fit.";
+
+export type OpeningSourceKind = "typed" | "verified" | "class";
+
+export type ResolvedOpening = {
+  widthIn: number;
+  heightIn: number;
+  kind: OpeningSourceKind;
+};
 
 export type OpeningFields = {
   widthIn: string;
@@ -177,4 +189,26 @@ export function editOpening(
 export function openingAfterDecode(fields: OpeningFields, matches: readonly GlassEntry[]): OpeningFields {
   if (matches.length > 0 || fields.edited) return fields;
   return { ...EMPTY_OPENING };
+}
+
+function positivePair(width: string, height: string): { widthIn: number; heightIn: number } | null {
+  const widthIn = Number(width);
+  const heightIn = Number(height);
+  if (!Number.isFinite(widthIn) || !Number.isFinite(heightIn) || widthIn <= 0 || heightIn <= 0) return null;
+  return { widthIn, heightIn };
+}
+
+/**
+ * Typed width and height win. A verified row wins when the fields were filled
+ * from it and not edited. Otherwise the class default is the opening.
+ * A half-typed pair falls through so the canvas still has a size.
+ */
+export function resolveOpeningSize(
+  fields: OpeningFields,
+  classDefault: { widthIn: number; heightIn: number },
+): ResolvedOpening {
+  const typed = positivePair(fields.widthIn, fields.heightIn);
+  if (fields.edited && typed) return { ...typed, kind: "typed" };
+  if (!fields.edited && fields.source && typed) return { ...typed, kind: "verified" };
+  return { widthIn: classDefault.widthIn, heightIn: classDefault.heightIn, kind: "class" };
 }

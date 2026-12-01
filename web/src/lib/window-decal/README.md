@@ -1,6 +1,6 @@
 # Window glass data
 
-`glass-data.json` is the only place verified window openings live. The designer does not guess a size from the body style.
+`glass-data.json` is the only place verified window openings live. The designer still shows a typical class size from `vehicles.ts` so measuring is optional. A typed size overrides that, and a verified row overrides the class size until the fields are edited.
 
 ## Schema
 

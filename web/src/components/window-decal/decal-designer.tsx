@@ -9,6 +9,7 @@ import { DECAL_ACCENT } from "@/lib/window-decal/accent";
 import { inchesToCm, initialDecalRect, fillWindowDecal, resizeAboutCenter, decalOverhangs, type DecalRect } from "@/lib/window-decal/geometry";
 import { DECAL_LIMITS, productionLimitMessage } from "@/lib/window-decal/limits";
 import {
+  CLASS_DEFAULT_NOTE,
   EMPTY_OPENING,
   NO_VERIFIED_SIZE_NOTE,
   VERIFIED_GLASS,
@@ -17,6 +18,7 @@ import {
   glassWindowLabel,
   matchVerifiedGlass,
   openingAfterDecode,
+  resolveOpeningSize,
   type GlassEntry,
   type OpeningFields,
 } from "@/lib/window-decal/glass-data";
@@ -131,20 +133,14 @@ export function DecalDesigner() {
 
   const vehicle = getVehicle(vehicleId) ?? initialVehicle;
   const selectedWindow = getVehicleWindow(vehicle, windowId) ?? vehicle.windows[0]!;
-  const openingWidth = Number(opening.widthIn);
-  const openingHeight = Number(opening.heightIn);
-  const glass =
-    Number.isFinite(openingWidth) &&
-    openingWidth > 0 &&
-    Number.isFinite(openingHeight) &&
-    openingHeight > 0
-      ? { widthIn: openingWidth, heightIn: openingHeight }
-      : null;
-  const dimensionSource = opening.source
-    ? `Verified source · ${opening.source}${opening.partNumber ? ` · ${opening.partNumber}` : ""}`
-    : glass
-      ? "Manual entry"
-      : "No size entered";
+  const resolved = resolveOpeningSize(opening, selectedWindow);
+  const glass = { widthIn: resolved.widthIn, heightIn: resolved.heightIn };
+  const dimensionSource =
+    resolved.kind === "verified"
+      ? `Verified source · ${opening.source}${opening.partNumber ? ` · ${opening.partNumber}` : ""}`
+      : resolved.kind === "typed"
+        ? "Size you entered"
+        : "Typical class size";
   const route = artwork ? routeProduction(artwork.classification.kind) : null;
 
   useEffect(() => {
@@ -646,30 +642,44 @@ export function DecalDesigner() {
         ) : null}
         <div className="mt-4 grid grid-cols-2 gap-3">
           <label className="block min-w-0 text-xs text-text-faint">
-            Opening width (in)
+            <span className="flex flex-wrap items-center gap-1.5">
+              Opening width (in)
+              <span className="rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-text-faint">
+                Optional
+              </span>
+            </span>
             <input
               className="ws-input ws-focus-ring mt-1 w-full min-w-0"
-              aria-label="Opening width in inches"
+              aria-label="Opening width in inches, optional"
               inputMode="decimal"
+              placeholder={formatIn(selectedWindow.widthIn)}
               value={opening.widthIn}
               onChange={(event) => setOpening(editOpening(opening, "widthIn", event.target.value))}
             />
           </label>
           <label className="block min-w-0 text-xs text-text-faint">
-            Opening height (in)
+            <span className="flex flex-wrap items-center gap-1.5">
+              Opening height (in)
+              <span className="rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-text-faint">
+                Optional
+              </span>
+            </span>
             <input
               className="ws-input ws-focus-ring mt-1 w-full min-w-0"
-              aria-label="Opening height in inches"
+              aria-label="Opening height in inches, optional"
               inputMode="decimal"
+              placeholder={formatIn(selectedWindow.heightIn)}
               value={opening.heightIn}
               onChange={(event) => setOpening(editOpening(opening, "heightIn", event.target.value))}
             />
           </label>
         </div>
         <p className="mt-2 text-xs leading-relaxed text-text-muted">
-          {opening.source
-            ? `Verified source: ${opening.source}${opening.partNumber ? `. Part ${opening.partNumber}.` : "."} Confirm on the vehicle before cutting.`
-            : "Measure your glass before ordering. Nothing is filled in until you type a size or choose a verified window."}
+          {resolved.kind === "verified"
+            ? `Verified source: ${opening.source}${opening.partNumber ? `. Part ${opening.partNumber}.` : "."} You can change these if you want.`
+            : resolved.kind === "typed"
+              ? "Using the size you entered."
+              : CLASS_DEFAULT_NOTE}
         </p>
         <div className="mt-4 flex flex-wrap gap-2" role="radiogroup" aria-label="Vehicle type">
           {VEHICLES.map((entry) => {
@@ -727,7 +737,7 @@ export function DecalDesigner() {
           <p className="mt-3 text-sm text-text-muted">{selectedWindow.note}</p>
         ) : null}
         <p className="mt-3 text-xs leading-relaxed text-text-faint">
-          The outline is only a shape. The opening size is what you type, or a verified record.
+          The outline is a typical shape for this class. Type a size, or pick a verified window, if you want a different opening.
         </p>
       </section>
 
@@ -883,7 +893,6 @@ export function DecalDesigner() {
             </div>
           ) : null}
 
-          {glass ? (
           <WindowStage
             key={`${vehicle.id}:${selectedWindow.id}:${glass.widthIn}:${glass.heightIn}`}
             label={`${vehicle.label} ${selectedWindow.label}`}
@@ -899,11 +908,6 @@ export function DecalDesigner() {
               setHeightDraft(null);
             }}
           />
-          ) : (
-            <p className="rounded-xl border border-dashed border-[color:var(--border-default)] px-4 py-10 text-center text-sm text-text-muted">
-              Enter the opening width and height, or choose a verified window, before placing a decal.
-            </p>
-          )}
 
           <p className="mt-3 text-center text-sm text-text-muted">
             {decal && artwork ? (
@@ -921,12 +925,10 @@ export function DecalDesigner() {
             )}
           </p>
           <p className="mt-1 text-center text-xs text-text-faint">
-            {glass
-              ? `Window opening ${formatIn(glass.widthIn)} × ${formatIn(glass.heightIn)} in. ${dimensionSource}.`
-              : "No opening size yet."}{" "}
+            {`Window opening ${formatIn(glass.widthIn)} × ${formatIn(glass.heightIn)} in. ${dimensionSource}.`}{" "}
             Arrow keys nudge a selected decal. Shorter side max {DECAL_LIMITS.maxCutAcrossIn} in across the
             cutter. Longer side max {DECAL_LIMITS.rollLengthFeet} ft.
-            {glass && decal && decalOverhangs(glass, decal) ? " This decal overhangs the opening." : ""}
+            {decal && decalOverhangs(glass, decal) ? " This decal overhangs the opening." : ""}
           </p>
         </section>
 
@@ -1030,7 +1032,7 @@ export function DecalDesigner() {
             </div>
           ) : (
             <p className="mt-3 text-sm text-text-muted">
-              Enter an opening size, then upload artwork to measure the decal.
+              Upload artwork to measure the decal.
             </p>
           )}
         </section>
