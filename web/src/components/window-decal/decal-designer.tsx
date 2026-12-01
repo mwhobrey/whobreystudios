@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type DragEvent } from "react";
 import { Copy, Download, Lock, LockOpen, RotateCcw, Upload } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { AppButton } from "@/components/ui/app-button";
@@ -25,7 +25,9 @@ import { decodeVinWithVpic } from "@/lib/window-decal/vpic";
 import { DEFAULT_KEY_TOLERANCE, removeCornerBackground } from "@/lib/window-decal/background-key";
 import { loadArtworkFromFile, type ColorLayer, type LoadedArtwork } from "@/lib/window-decal/load-artwork";
 import { ORACAL_651_SWATCHES, swatchRgb } from "@/lib/window-decal/oracal-651";
-import { artworkFromPixels, pixelsFromUrl } from "@/lib/window-decal/raster";
+import { assessDecalDetail, downsampleLongEdge } from "@/lib/window-decal/detail";
+import { jpegDataUrl, artworkFromPixels, pixelsFromUrl } from "@/lib/window-decal/raster";
+import { REFERENCE_MAX_CHARS, writeStashedReference } from "@/lib/window-decal/reference-stash";
 import { recolorToVinyl } from "@/lib/window-decal/recolor";
 import { ROUTING_ASSUMPTION, routeProduction } from "@/lib/window-decal/production-routing";
 import { buildProductionSpec, formatProductionSpecJson, formatProductionSpecText } from "@/lib/window-decal/spec";
@@ -36,6 +38,7 @@ import {
   type VehicleWindow,
 } from "@/lib/window-decal/vehicles";
 import { cx } from "@/lib/ui";
+import { DetailModal } from "./detail-modal";
 import { WindowStage } from "./window-stage";
 
 const rootStyle = { "--decal-accent": DECAL_ACCENT } as CSSProperties;
@@ -100,6 +103,9 @@ export function DecalDesigner() {
   const [keyTolerance, setKeyTolerance] = useState(DEFAULT_KEY_TOLERANCE);
   const [removingBackground, setRemovingBackground] = useState(false);
   const [vinylCode, setVinylCode] = useState<string | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [referenceReady, setReferenceReady] = useState(false);
+  const closeDetail = useCallback(() => setDetailOpen(false), []);
   const [decal, setDecal] = useState<DecalRect | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -109,6 +115,7 @@ export function DecalDesigner() {
   const [heightDraft, setHeightDraft] = useState<string | null>(null);
   const live = useRef(true);
   const reading = useRef(false);
+  const detailRequest = useRef(0);
   const fileRef = useRef<HTMLInputElement>(null);
   const artworkRef = useRef<LoadedArtwork | null>(null);
   const baseRef = useRef<LoadedArtwork | null>(null);
@@ -214,6 +221,7 @@ export function DecalDesigner() {
     colorBaseRef.current = result.artwork;
     setArtwork(result.artwork);
     setVinylCode(null);
+    setDetailOpen(false);
     setDecal(glass ? initialDecalRect(glass, result.artwork.aspect) : null);
     setWidthDraft(null);
     setHeightDraft(null);
@@ -221,6 +229,31 @@ export function DecalDesigner() {
       requestAnimationFrame(() => {
         stageRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
+    }
+    const request = detailRequest.current + 1;
+    detailRequest.current = request;
+    void reviewDetail(result.artwork, request);
+  }
+
+  async function reviewDetail(artwork: LoadedArtwork, request: number) {
+    try {
+      const pixels = await pixelsFromUrl(artwork.objectUrl);
+      if (!live.current || detailRequest.current !== request) return;
+      const sampled = downsampleLongEdge(pixels.data, pixels.width, pixels.height);
+      const assessment = assessDecalDetail(sampled.data, sampled.width, sampled.height);
+      if (!assessment.tooDetailed) {
+        setDetailOpen(false);
+        return;
+      }
+      const dataUrl = jpegDataUrl(pixels.data, pixels.width, pixels.height, REFERENCE_MAX_CHARS);
+      const stored = dataUrl
+        ? writeStashedReference({ filename: "window-decal-reference.jpg", dataUrl })
+        : false;
+      if (!live.current || detailRequest.current !== request) return;
+      setReferenceReady(stored);
+      setDetailOpen(true);
+    } catch {
+      // A failed read leaves the designer usable. The customer can still edit.
     }
   }
 
@@ -771,6 +804,7 @@ export function DecalDesigner() {
                   className="ws-focus-ring rounded-lg px-3 py-2 text-sm font-medium text-[color:var(--brand-on-primary)] disabled:opacity-60"
                   style={{ backgroundColor: DECAL_ACCENT }}
                   aria-label="Remove background"
+                  aria-describedby="remove-background-note"
                   disabled={removingBackground}
                   onClick={() => void removeBackground()}
                 >
@@ -798,6 +832,10 @@ export function DecalDesigner() {
                   />
                 </label>
               </div>
+              <p id="remove-background-note" className="text-xs text-text-faint">
+                This works best on a plain logo or graphic with a solid background, not a photo. Photos
+                usually are not a good fit for a cut vinyl decal.
+              </p>
               <p className="text-xs text-text-faint" role="status">
                 {removingBackground
                   ? "Working in this browser. The file is not uploaded."
@@ -998,6 +1036,7 @@ export function DecalDesigner() {
         </section>
       </div>
 
+      <DetailModal open={detailOpen} referenceReady={referenceReady} onClose={closeDetail} />
       {artwork && route ? (
         <section className="ws-glass rounded-2xl p-4 sm:p-6" aria-labelledby="color-heading">
           <div className="flex flex-wrap items-center gap-3">

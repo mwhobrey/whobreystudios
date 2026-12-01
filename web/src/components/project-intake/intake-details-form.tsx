@@ -35,6 +35,11 @@ import { FormField } from "@/components/ui/form-field";
 import { LogoIntakeFields } from "@/components/project-intake/logo-intake-fields";
 import { formatFileSize } from "@/lib/format";
 import { cx } from "@/lib/ui";
+import {
+  clearStashedReference,
+  fileFromStashedReference,
+  readStashedReference,
+} from "@/lib/window-decal/reference-stash";
 
 type Mode = "guest" | "client";
 
@@ -76,6 +81,7 @@ export function IntakeDetailsForm({
   const intakeSubmittedTrackedRef = useRef(false);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const referenceApplied = useRef(false);
 
   const projectTypeDefault = category.requiresCustomType
     ? ""
@@ -134,6 +140,17 @@ export function IntakeDetailsForm({
       addFiles(e.dataTransfer.files);
     }
   }
+
+  useEffect(() => {
+    if (mode !== "client" || referenceApplied.current) return;
+    referenceApplied.current = true;
+    const stashed = readStashedReference();
+    if (!stashed) return;
+    const file = fileFromStashedReference(stashed);
+    clearStashedReference();
+    if (!file) return;
+    queueMicrotask(() => addFiles([file]));
+  }, [addFiles, mode]);
 
   useEffect(() => {
     if (mode === "guest" && guestState.submitted && !intakeSubmittedTrackedRef.current) {

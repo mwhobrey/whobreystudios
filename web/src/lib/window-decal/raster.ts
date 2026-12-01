@@ -1,4 +1,5 @@
 import { classifyArtworkColors } from "./colors";
+import { downsampleLongEdge } from "./detail";
 import { sanitizeDisplayFilename } from "./file-validation";
 import type { LoadedArtwork } from "./load-artwork";
 
@@ -62,4 +63,30 @@ export async function artworkFromPixels(
       URL.revokeObjectURL(objectUrl);
     },
   };
+}
+
+/** JPEG data URL small enough for sessionStorage. Returns null when it cannot fit. */
+export function jpegDataUrl(
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+  maxChars: number,
+): string | null {
+  const edges = [960, 640, 480, 320];
+  const qualities = [0.72, 0.5, 0.35];
+  for (const edge of edges) {
+    const sampled = downsampleLongEdge(pixels, width, height, edge);
+    const canvas = document.createElement("canvas");
+    canvas.width = sampled.width;
+    canvas.height = sampled.height;
+    const context = canvas.getContext("2d");
+    if (!context) return null;
+    const copy = new Uint8ClampedArray(sampled.data);
+    context.putImageData(new ImageData(copy, sampled.width, sampled.height), 0, 0);
+    for (const quality of qualities) {
+      const url = canvas.toDataURL("image/jpeg", quality);
+      if (url.length <= maxChars && url.startsWith("data:image/jpeg")) return url;
+    }
+  }
+  return null;
 }
