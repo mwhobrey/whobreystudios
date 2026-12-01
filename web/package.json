@@ -11,7 +11,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:window-decal": "tsx --test src/lib/window-decal/geometry.test.ts src/lib/window-decal/colors.test.ts src/lib/window-decal/file-validation.test.ts src/lib/window-decal/spec.test.ts src/lib/window-decal/vehicles.test.ts src/lib/window-decal/limits.test.ts src/lib/window-decal/vin.test.ts src/lib/window-decal/model-glass.test.ts src/lib/window-decal/vpic.test.ts src/lib/window-decal/glass-data.test.ts",
+    "test:window-decal": "tsx --test src/lib/window-decal/geometry.test.ts src/lib/window-decal/colors.test.ts src/lib/window-decal/file-validation.test.ts src/lib/window-decal/spec.test.ts src/lib/window-decal/vehicles.test.ts src/lib/window-decal/limits.test.ts src/lib/window-decal/vin.test.ts src/lib/window-decal/model-glass.test.ts src/lib/window-decal/vpic.test.ts src/lib/window-decal/glass-data.test.ts src/lib/window-decal/background-key.test.ts src/lib/window-decal/recolor.test.ts",
     "verify:tranche-checklist": "node scripts/tranche-regression-checklist.mjs",
     "verify:payment-amounts": "node scripts/payment-amounts-check.mjs",
     "verify:critical-path": "node scripts/verify-critical-path.mjs",

@@ -286,7 +286,7 @@ These tools never touch the server, the database, or object storage. They are Re
 |------|-------|-------|
 | Window decal designer | `/tools/window-decal` | Browser-only placement, production size, and color classification. Optional VIN decode calls NHTSA vPIC from the browser (no key). The page does not call `getAppUser()` or Prisma. No public links. |
 
-Window outlines live in `web/src/lib/window-decal/vehicles.ts`. Opening inches come from the person using the tool, or from verified rows in `web/src/lib/window-decal/glass-data.json` (the file ships empty). Cutter and roll limits live in `web/src/lib/window-decal/limits.ts`. Production-path routing (single-color → cut vinyl, multi-color → needs review; pending owner confirmation) lives only in `web/src/lib/window-decal/production-routing.ts`.
+Window outlines live in `web/src/lib/window-decal/vehicles.ts`. Opening inches come from the person using the tool, or from verified rows in `web/src/lib/window-decal/glass-data.json` (the file ships empty). Background removal is a client-side corner color-key. Vinyl recolor uses approximate ORACAL 651 sRGB swatches. Both stay in the browser. Cutter and roll limits live in `web/src/lib/window-decal/limits.ts`. Production-path routing (single-color → cut vinyl, multi-color → needs review; pending owner confirmation) lives only in `web/src/lib/window-decal/production-routing.ts`.
 
 ---
 

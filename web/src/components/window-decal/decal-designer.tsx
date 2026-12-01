@@ -22,7 +22,11 @@ import {
 } from "@/lib/window-decal/glass-data";
 import { validateVin } from "@/lib/window-decal/vin";
 import { decodeVinWithVpic } from "@/lib/window-decal/vpic";
+import { DEFAULT_KEY_TOLERANCE, removeCornerBackground } from "@/lib/window-decal/background-key";
 import { loadArtworkFromFile, type ColorLayer, type LoadedArtwork } from "@/lib/window-decal/load-artwork";
+import { ORACAL_651_SWATCHES, swatchRgb } from "@/lib/window-decal/oracal-651";
+import { artworkFromPixels, pixelsFromUrl } from "@/lib/window-decal/raster";
+import { recolorToVinyl } from "@/lib/window-decal/recolor";
 import { ROUTING_ASSUMPTION, routeProduction } from "@/lib/window-decal/production-routing";
 import { buildProductionSpec, formatProductionSpecJson, formatProductionSpecText } from "@/lib/window-decal/spec";
 import {
@@ -92,6 +96,10 @@ export function DecalDesigner() {
   const [windowId, setWindowId] = useState(initialWindow.id);
   const [lockAspect, setLockAspect] = useState(true);
   const [artwork, setArtwork] = useState<LoadedArtwork | null>(null);
+  const [baseArtwork, setBaseArtwork] = useState<LoadedArtwork | null>(null);
+  const [keyTolerance, setKeyTolerance] = useState(DEFAULT_KEY_TOLERANCE);
+  const [removingBackground, setRemovingBackground] = useState(false);
+  const [vinylCode, setVinylCode] = useState<string | null>(null);
   const [decal, setDecal] = useState<DecalRect | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -102,6 +110,13 @@ export function DecalDesigner() {
   const live = useRef(true);
   const reading = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const artworkRef = useRef<LoadedArtwork | null>(null);
+  const baseRef = useRef<LoadedArtwork | null>(null);
+  const colorBaseRef = useRef<LoadedArtwork | null>(null);
+  useEffect(() => {
+    artworkRef.current = artwork;
+    baseRef.current = baseArtwork;
+  }, [artwork, baseArtwork]);
   const stageRef = useRef<HTMLElement>(null);
   const [vinInput, setVinInput] = useState("");
   const [vinLookup, setVinLookup] = useState<VinLookup>({ status: "idle" });
@@ -132,12 +147,16 @@ export function DecalDesigner() {
     };
   }, []);
 
-  // Revoke blob URLs when the artwork is replaced and when the designer unmounts.
   useEffect(() => {
     return () => {
-      artwork?.revoke();
+      const shown = artworkRef.current;
+      const base = baseRef.current;
+      shown?.revoke();
+      const colorBase = colorBaseRef.current;
+      if (colorBase && colorBase !== shown && colorBase !== base) colorBase.revoke();
+      if (base && base !== shown) base.revoke();
     };
-  }, [artwork]);
+  }, []);
 
   useEffect(() => {
     if (!copied) return;
@@ -187,7 +206,14 @@ export function DecalDesigner() {
       setError(result.message);
       return;
     }
+    const previous = artworkRef.current;
+    const previousBase = baseRef.current;
+    if (previous) previous.revoke();
+    if (previousBase && previousBase !== previous) previousBase.revoke();
+    setBaseArtwork(result.artwork);
+    colorBaseRef.current = result.artwork;
     setArtwork(result.artwork);
+    setVinylCode(null);
     setDecal(glass ? initialDecalRect(glass, result.artwork.aspect) : null);
     setWidthDraft(null);
     setHeightDraft(null);
@@ -235,7 +261,16 @@ export function DecalDesigner() {
   }
 
   function clearArtwork() {
+    const shown = artworkRef.current;
+    const base = baseRef.current;
+    const colorBase = colorBaseRef.current;
+    shown?.revoke();
+    if (colorBase && colorBase !== shown && colorBase !== base) colorBase.revoke();
+    if (base && base !== shown) base.revoke();
+    colorBaseRef.current = null;
     setArtwork(null);
+    setBaseArtwork(null);
+    setVinylCode(null);
     setDecal(null);
     setWidthDraft(null);
     setHeightDraft(null);
@@ -248,6 +283,74 @@ export function DecalDesigner() {
     setDecal(initialDecalRect(glass, artwork.aspect));
     setWidthDraft(null);
     setHeightDraft(null);
+  }
+
+  async function paintFrom(source: LoadedArtwork, pixels: Uint8ClampedArray, width: number, height: number) {
+    const next = await artworkFromPixels(source, pixels, width, height);
+    const shown = artworkRef.current;
+    if (shown && shown !== source && shown !== baseRef.current) shown.revoke();
+    setArtwork(next);
+    return next;
+  }
+
+  async function removeBackground() {
+    const source = baseRef.current;
+    if (!source || removingBackground) return;
+    setRemovingBackground(true);
+    setError(null);
+    try {
+      const raster = await pixelsFromUrl(source.objectUrl);
+      const keyed = removeCornerBackground(raster.data, raster.width, raster.height, keyTolerance);
+      const next = await paintFrom(source, keyed, raster.width, raster.height);
+      const previousCutout = colorBaseRef.current;
+      if (previousCutout && previousCutout !== source) previousCutout.revoke();
+      colorBaseRef.current = next;
+      setVinylCode(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Couldn't remove the background.");
+    } finally {
+      setRemovingBackground(false);
+    }
+  }
+
+  function restoreOriginalArtwork() {
+    const base = baseRef.current;
+    if (!base) return;
+    const shown = artworkRef.current;
+    const colorBase = colorBaseRef.current;
+    if (shown && shown !== base) shown.revoke();
+    if (colorBase && colorBase !== base && colorBase !== shown) colorBase.revoke();
+    colorBaseRef.current = base;
+    setArtwork(base);
+    setVinylCode(null);
+  }
+
+  function restoreOriginalColors() {
+    const colorBase = colorBaseRef.current ?? baseRef.current;
+    if (!colorBase) return;
+    const shown = artworkRef.current;
+    if (shown && shown !== colorBase && shown !== baseRef.current) shown.revoke();
+    setArtwork(colorBase);
+    setVinylCode(null);
+  }
+
+  async function applyVinyl(code: string) {
+    const source = colorBaseRef.current ?? baseRef.current;
+    if (!source || removingBackground) return;
+    const swatch = ORACAL_651_SWATCHES.find((entry) => entry.code === code);
+    if (!swatch) return;
+    setRemovingBackground(true);
+    setError(null);
+    try {
+      const raster = await pixelsFromUrl(source.objectUrl);
+      const painted = recolorToVinyl(raster.data, swatchRgb(swatch));
+      await paintFrom(source, painted, raster.width, raster.height);
+      setVinylCode(code);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Couldn't recolor the artwork.");
+    } finally {
+      setRemovingBackground(false);
+    }
   }
 
   function applySize(requestedWidth: number, requestedHeight: number, next: DecalRect) {
@@ -659,6 +762,88 @@ export function DecalDesigner() {
               </AppButton>
             </div>
           </div>
+
+          {artwork ? (
+            <div className="mb-4 space-y-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  className="ws-focus-ring rounded-lg px-3 py-2 text-sm font-medium text-[color:var(--brand-on-primary)] disabled:opacity-60"
+                  style={{ backgroundColor: DECAL_ACCENT }}
+                  aria-label="Remove background"
+                  disabled={removingBackground}
+                  onClick={() => void removeBackground()}
+                >
+                  {removingBackground ? "Working…" : "Remove background"}
+                </button>
+                <button
+                  type="button"
+                  className="ws-focus-ring rounded-lg px-3 py-2 text-sm font-medium text-text-secondary disabled:opacity-60"
+                  aria-label="Restore the original artwork"
+                  disabled={removingBackground || artwork === baseArtwork}
+                  onClick={restoreOriginalArtwork}
+                >
+                  Restore original
+                </button>
+                <label className="flex min-w-0 items-center gap-2 text-xs text-text-faint">
+                  Tolerance
+                  <input
+                    type="range"
+                    min={0}
+                    max={90}
+                    value={keyTolerance}
+                    aria-label="Background color tolerance"
+                    className="ws-focus-ring w-28"
+                    onChange={(event) => setKeyTolerance(Number(event.target.value))}
+                  />
+                </label>
+              </div>
+              <p className="text-xs text-text-faint" role="status">
+                {removingBackground
+                  ? "Working in this browser. The file is not uploaded."
+                  : "Background removal runs in this browser from the corner color. Nothing is uploaded."}
+              </p>
+              <div>
+                <p id="vinyl-swatches-label" className="text-sm font-medium text-text-primary">
+                  Oracal 651 color
+                </p>
+                <p className="text-xs text-text-faint">Swatch colors are approximate sRGB, not measured vinyl.</p>
+                <div className="mt-2 flex flex-wrap gap-2" role="listbox" aria-labelledby="vinyl-swatches-label">
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={vinylCode === null}
+                    className="ws-focus-ring rounded-lg border border-[color:var(--border-default)] px-2 py-1 text-xs"
+                    onClick={() => restoreOriginalColors()}
+                  >
+                    Original colors
+                  </button>
+                  {ORACAL_651_SWATCHES.map((swatch) => (
+                    <button
+                      key={swatch.code}
+                      type="button"
+                      role="option"
+                      aria-selected={vinylCode === swatch.code}
+                      aria-label={`${swatch.code} ${swatch.name}`}
+                      className="ws-focus-ring inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs"
+                      style={{
+                        borderColor: vinylCode === swatch.code ? DECAL_ACCENT : "var(--border-default)",
+                      }}
+                      disabled={removingBackground}
+                      onClick={() => void applyVinyl(swatch.code)}
+                    >
+                      <span
+                        className="h-4 w-4 rounded border border-white/30"
+                        style={{ backgroundColor: swatch.hex }}
+                        aria-hidden="true"
+                      />
+                      {swatch.code} {swatch.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : null}
 
           {glass ? (
           <WindowStage
