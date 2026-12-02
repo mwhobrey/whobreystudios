@@ -4,7 +4,7 @@ What works today, what doesn't, and what to build next. **This file should chang
 
 **See also:** [00_INDEX.md](./00_INDEX.md) · [DESIGN.md](../../DESIGN.md) · [docs/linear-workspace.md](../linear-workspace.md)
 
-_Last reviewed: 2026-11-29_
+_Last reviewed: 2026-12-02_
 
 ---
 
@@ -38,6 +38,7 @@ _Last reviewed: 2026-11-29_
 ### Project intake
 
 - [x] Public two-step intake: `/projects/new` (service picker) → `/projects/new/details` (guest or signed-in client)
+- [x] Selectable intake categories: Digital Graphics, 3D Printing, Vinyl Decals, Something Else. Photography and Aerial Photography/Videography are not selectable and cannot be submitted. Existing projects still show their stored `projectType` text (not a DB enum; no migration)
 - [x] Legacy redirects: `/request`, `/portal/projects/new` → `/projects/new`
 - [x] Signed-in clients can attach files on intake step 2
 - [x] Admin-managed **service types** (`/admin/settings/service-types`)

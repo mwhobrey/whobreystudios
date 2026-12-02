@@ -78,7 +78,7 @@ whobrey-studios/                         # Git root
 | `service-types.ts` | Active types for forms, admin list |
 | `workspace-settings.ts` | Singleton policy row (deposit %, legal URLs, shop URL) |
 
-Intake UX config (static categories, not DB): `lib/project-intake/categories.ts`.
+Intake UX config (static categories, not DB): `lib/project-intake/categories.ts`. Selectable categories are Digital Graphics, 3D Printing, Vinyl Decals, and Something Else. Photography and aerial photo/video are not offered. `Project.projectType` stays a free-text snapshot, so existing rows still display with no schema change.
 
 ### `web/src/lib/` — adapters & shared utilities
 
