@@ -1,15 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import {
-  Box,
-  Camera,
-  Clapperboard,
-  Layers,
-  PenTool,
-  Sparkles,
-  type LucideIcon,
-} from "lucide-react";
+import { Box, Layers, PenTool, Sparkles, type LucideIcon } from "lucide-react";
 import type { IntakeCategorySlug } from "@/lib/project-intake/categories";
 import { intakeDetailsHref } from "@/lib/project-intake/categories";
 
@@ -17,8 +9,6 @@ const iconBySlug: Record<IntakeCategorySlug, LucideIcon> = {
   digital: PenTool,
   "3d-printing": Box,
   vinyl: Layers,
-  photography: Camera,
-  aerial: Clapperboard,
   other: Sparkles,
 };
 

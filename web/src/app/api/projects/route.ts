@@ -58,6 +58,12 @@ export async function POST(request: Request) {
     if (e instanceof Error && e.message === "INVALID_SERVICE_TYPE") {
       return NextResponse.json({ error: "Invalid or inactive service type" }, { status: 400 });
     }
+    if (e instanceof Error && e.message === "RETIRED_INTAKE_CATEGORY") {
+      return NextResponse.json(
+        { error: "That service is no longer available." },
+        { status: 400 },
+      );
+    }
     throw e;
   }
 }

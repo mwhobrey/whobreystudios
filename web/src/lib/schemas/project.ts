@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  isRetiredIntakeProjectType,
+  RETIRED_INTAKE_PROJECT_TYPE_MESSAGE,
+} from "@/lib/project-intake/categories";
 
 const optionalCuid = z
   .union([z.string().cuid(), z.literal(""), z.null(), z.undefined()])
@@ -25,6 +29,13 @@ export const createProjectBodySchema = z
       return d.projectType.trim().length > 0;
     },
     { message: "Choose a service type or enter a custom type.", path: ["projectType"] },
+  )
+  .refine(
+    (d) => {
+      if (d.serviceTypeId) return true;
+      return !isRetiredIntakeProjectType(d.projectType);
+    },
+    { message: RETIRED_INTAKE_PROJECT_TYPE_MESSAGE, path: ["projectType"] },
   );
 
 export type CreateProjectBody = z.infer<typeof createProjectBodySchema>;

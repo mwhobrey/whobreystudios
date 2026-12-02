@@ -3,6 +3,7 @@
 import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { requireRole } from "@/lib/auth";
 import { insertProject, parseCreateProjectFormData } from "@/lib/data/projects";
+import { RETIRED_INTAKE_PROJECT_TYPE_MESSAGE } from "@/lib/project-intake/categories";
 
 export type CreateProjectFormState = {
   error?: string;
@@ -18,9 +19,13 @@ export async function createProjectFormAction(
 
   const parsed = parseCreateProjectFormData(formData);
   if (!parsed.success) {
+    const fieldErrors = parsed.error.flatten().fieldErrors;
+    const retired = fieldErrors.projectType?.includes(RETIRED_INTAKE_PROJECT_TYPE_MESSAGE);
     return {
-      error: "Fix the fields below and submit again.",
-      fieldErrors: parsed.error.flatten().fieldErrors,
+      error: retired
+        ? RETIRED_INTAKE_PROJECT_TYPE_MESSAGE
+        : "Fix the fields below and submit again.",
+      fieldErrors,
     };
   }
 
@@ -29,7 +34,10 @@ export async function createProjectFormAction(
     return { projectId: project.id };
   } catch (e) {
     if (isRedirectError(e)) throw e;
-    if (e instanceof Error && e.message === "INVALID_SERVICE_TYPE") {
+    if (
+      e instanceof Error &&
+      (e.message === "INVALID_SERVICE_TYPE" || e.message === "RETIRED_INTAKE_CATEGORY")
+    ) {
       return {
         error: "That project type is no longer available. Refresh the page and choose again.",
       };

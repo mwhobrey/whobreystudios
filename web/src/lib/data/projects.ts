@@ -7,6 +7,7 @@ import { getPrisma } from "@/lib/prisma";
 import type { UserRole } from "@/generated/prisma/enums";
 import type { ProjectStatus } from "@/generated/prisma/enums";
 import { fanOutEventBestEffort, listAdminUserIds } from "@/lib/data/notifications";
+import { isRetiredIntakeProjectType } from "@/lib/project-intake/categories";
 
 const clientUserSelect = {
   id: true,
@@ -118,6 +119,10 @@ export async function insertProject(clientUserId: string | null, data: CreatePro
       throw new Error("INVALID_SERVICE_TYPE");
     }
     projectTypeLabel = st.name;
+  }
+
+  if (isRetiredIntakeProjectType(projectTypeLabel)) {
+    throw new Error("RETIRED_INTAKE_CATEGORY");
   }
 
   const created = await getPrisma().project.create({
