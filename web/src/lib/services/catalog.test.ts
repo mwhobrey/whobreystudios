@@ -9,12 +9,6 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, "../../..");
 const repoRoot = path.resolve(webRoot, "..");
 
-/** Official Zoho starting prices. Wording may be "from" or "starting at". */
-const OFFICIAL_VECTORIZATION_PRICES = [
-  /vectorization standard/i,
-  /vectorization complex/i,
-] as const;
-
 function walk(dir: string, acc: string[]) {
   for (const entry of readdirSync(dir)) {
     if (entry === "node_modules" || entry === ".next" || entry === "generated") continue;
@@ -64,9 +58,9 @@ function vectorizationPriceHits(): PriceHit[] {
 /** A priced mention must name Standard and/or Complex and use only $95 / $175 with from or starting at. */
 function isOfficialVectorizationPrice(text: string): boolean {
   const amounts = dollarAmounts(text);
-  if (amounts.length === 0) return false;
-  const mentionsStandard = OFFICIAL_VECTORIZATION_PRICES[0].test(text);
-  const mentionsComplex = OFFICIAL_VECTORIZATION_PRICES[1].test(text);
+  if (amounts.length === 0 || !/vectorization/i.test(text)) return false;
+  const mentionsStandard = /standard/i.test(text);
+  const mentionsComplex = /complex/i.test(text);
   if (!mentionsStandard && !mentionsComplex) return false;
   if (!/(?:from|starting at)\s+\$/i.test(text)) return false;
   const allowed = new Set<string>();
@@ -95,23 +89,49 @@ describe("vectorization pricing", () => {
       ),
       true,
     );
+    assert.equal(
+      isOfficialVectorizationPrice(
+        "Projects starting at $95 (Standard) / Projects starting at $175 (Complex)",
+      ),
+      false,
+    );
     assert.equal(isOfficialVectorizationPrice("Vectorization Standard from $50"), false);
     assert.equal(isOfficialVectorizationPrice("Vectorization Complex from $95"), false);
     assert.equal(isOfficialVectorizationPrice("Vectorization from $95"), false);
     assert.equal(isOfficialVectorizationPrice("Vectorization Standard $95"), false);
   });
 
-  it("is not published in the services catalog, disclaimer, or other site copy", () => {
+  it("publishes Standard at $95 and Complex at $175 on the digital Vectorization service", () => {
+    const vectorization = SERVICE_CATALOG.find((service) => service.id === "vectorization");
+    assert.ok(vectorization);
+    assert.equal(vectorization.title, "Vectorization");
+    assert.equal(vectorization.intakeCategory, "digital");
+    assert.equal(
+      vectorization.startingAt,
+      "Projects starting at $95 (Standard) / Projects starting at $175 (Complex)",
+    );
+    assert.deepEqual(dollarAmounts(vectorization.startingAt), ["95", "175"]);
+    assert.equal(/\$\d+\.\d+/.test(vectorization.startingAt), false);
+
+    const otherPrices = Object.fromEntries(
+      SERVICE_CATALOG.filter((service) => service.id !== "vectorization").map((service) => [
+        service.id,
+        service.startingAt,
+      ]),
+    );
+    assert.deepEqual(otherPrices, {
+      "logo-brand-systems": "Projects starting at $450",
+      "digital-media": "Projects starting at $65",
+      "app-icons": "Projects starting at $350",
+      "vinyl-decals": "Minimum physical order: $15",
+      "3d-printing": "Projects starting at $20",
+    });
+
     const catalogCopy = [
       SERVICE_PRICING_DISCLAIMER,
-      ...SERVICE_CATALOG.flatMap((service) => [
-        service.title,
-        service.startingAt,
-        service.summary,
-        service.details,
-      ]),
+      ...SERVICE_CATALOG.flatMap((service) => [service.summary, service.details]),
     ].join("\n");
-    assert.equal(/vectorization/i.test(catalogCopy), false);
+    assert.equal(/\$\d/.test(catalogCopy), false);
 
     const hits = vectorizationPriceHits();
     const violations = hits.filter((hit) => !isOfficialVectorizationPrice(hit.text));
@@ -119,10 +139,6 @@ describe("vectorization pricing", () => {
       violations.map((hit) => `${path.relative(repoRoot, hit.file)}:${hit.line} ${hit.text}`),
       [],
     );
-    assert.equal(
-      hits.length,
-      0,
-      "Vectorization prices are not shown. If a price is added, use Vectorization Standard from $95 and Vectorization Complex from $175.",
-    );
+    assert.ok(hits.length >= 1);
   });
 });
