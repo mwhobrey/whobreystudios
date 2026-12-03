@@ -5,7 +5,7 @@ source: content/legal/Whobrey_Studios_Terms_of_Service.docx
 
 __Terms of Service__
 
-*Whobrey Studios — Effective November 3, 2026*
+*Whobrey Studios — Effective December 3, 2026*
 
 These Terms of Service (“Terms”) govern access to and use of the Whobrey Studios website and any related inquiries, design services, creative services, digital deliverables, printed goods, decals, merchandise, 3D-printed products, consulting, and client work offered by Whobrey Studios (“Company,” “we,” “us,” or “our”). By using the website, submitting an inquiry, requesting a quote, placing an order, or paying an invoice, you agree to these Terms.
 
