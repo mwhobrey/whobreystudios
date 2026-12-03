@@ -78,7 +78,7 @@ whobrey-studios/                         # Git root
 | `service-types.ts` | Active types for forms, admin list |
 | `workspace-settings.ts` | Singleton policy row (deposit %, legal URLs, shop URL) |
 
-Intake UX config (static categories, not DB): `lib/project-intake/categories.ts`.
+Intake UX config (static categories, not DB): `lib/project-intake/categories.ts`. Selectable categories are Digital Graphics, 3D Printing, Vinyl Decals, and Something Else. Photography and aerial photo/video are not offered. `Project.projectType` stays a free-text snapshot, so existing rows still display with no schema change.
 
 ### `web/src/lib/` — adapters & shared utilities
 
@@ -106,6 +106,8 @@ Intake UX config (static categories, not DB): `lib/project-intake/categories.ts`
 | `components/project-intake/*` | Service picker, unified intake details form, logo design questionnaire (`logo-intake-fields.tsx`, `?kind=logo` on the `digital` category) |
 | `components/analytics/*` | Vercel Web Analytics + Speed Insights; intake funnel trackers |
 | `lib/analytics/track-client-event.ts` | Typed custom event helper (no PII) |
+| `components/window-decal/*` | Window decal designer UI (kept, not routed until owner preview) |
+| `lib/window-decal/*` | Decal geometry, color classification, file validation, vehicle glass sizes, production routing. No server or database access. |
 
 ### `web/src/auth.ts` — auth provider config only
 
@@ -135,6 +137,7 @@ Auth.js providers, callbacks, adapter wiring. **Feature code must not import fro
 | `/admin/settings/service-types` | `admin` | `page.tsx`, `actions.ts` |
 | `/admin/settings/policies` | `admin` | `page.tsx`, `actions.ts` |
 | `/legal/[slug]` | Public | `app/legal/[slug]/page.tsx` + `content/legal/*.md` |
+| `/tools/window-decal` | 404 | `app/tools/window-decal/page.tsx` calls `notFound()`. Designer UI and lib stay on disk for a later re-enable. |
 
 **Route protection:** `admin/layout.tsx` → `requireRole(["admin"])`. `portal/layout.tsx` → `requireRole(["client"])`.
 
@@ -263,6 +266,7 @@ There is **no global client state library** (no Redux, Zustand, Jotai).
 | Script | npm command |
 |--------|-------------|
 | `verify-critical-path.mjs` | `verify:critical-path` |
+| `src/lib/window-decal/*.test.ts` | `test:window-decal` (tsx + node:test; color, geometry, file validation) |
 | `tranche-regression-checklist.mjs` | `verify:tranche-checklist` |
 | `payment-amounts-check.mjs` | `verify:payment-amounts` |
 | `ui-polish-checklist.mjs` | `verify:ui-polish` |

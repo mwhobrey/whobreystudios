@@ -105,7 +105,9 @@ export default async function FaqPage() {
         </div>
 
         <div className="mt-12 space-y-6">
-          {faqs.map(({ id, icon: Icon, question, answer }) => (
+          {faqs.map((item) => {
+            const { id, icon: Icon, question, answer } = item;
+            return (
             <article
               key={id}
               id={id}
@@ -125,7 +127,8 @@ export default async function FaqPage() {
                 </div>
               </div>
             </article>
-          ))}
+            );
+          })}
         </div>
 
         <section className="mt-16 ws-elevated relative overflow-hidden p-8 text-center">

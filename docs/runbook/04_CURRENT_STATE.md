@@ -4,7 +4,7 @@ What works today, what doesn't, and what to build next. **This file should chang
 
 **See also:** [00_INDEX.md](./00_INDEX.md) · [DESIGN.md](../../DESIGN.md) · [docs/linear-workspace.md](../linear-workspace.md)
 
-_Last reviewed: 2026-09-14_
+_Last reviewed: 2026-12-02_
 
 ---
 
@@ -38,6 +38,7 @@ _Last reviewed: 2026-09-14_
 ### Project intake
 
 - [x] Public two-step intake: `/projects/new` (service picker) → `/projects/new/details` (guest or signed-in client)
+- [x] Selectable intake categories: Digital Graphics, 3D Printing, Vinyl Decals, Something Else. Photography and Aerial Photography/Videography are not selectable and cannot be submitted. Existing projects still show their stored `projectType` text (not a DB enum; no migration)
 - [x] Legacy redirects: `/request`, `/portal/projects/new` → `/projects/new`
 - [x] Signed-in clients can attach files on intake step 2
 - [x] Admin-managed **service types** (`/admin/settings/service-types`)
@@ -134,6 +135,7 @@ These are **not necessarily bugs** — often missing config or deliberate deferr
 | **Structured revision feedback** | Not built | Free-text messages only; checklist TBD with client |
 | **Quote decline copy polish** | Functional | UX copy refinement optional per DESIGN.md §8 |
 | **Root README "Next steps"** | Stale | Still lists messages/files/payments as future — ignore; see this file |
+| **Window decal designer** | Hidden pending owner preview | `/tools/window-decal` calls `notFound()` (HTTP 404). No public nav, home, services, FAQ, or sitemap links. Library and UI remain in `web/src/lib/window-decal` and `web/src/components/window-decal`. |
 
 ---
 

@@ -1,10 +1,4 @@
-export type IntakeCategorySlug =
-  | "digital"
-  | "3d-printing"
-  | "vinyl"
-  | "photography"
-  | "aerial"
-  | "other";
+export type IntakeCategorySlug = "digital" | "3d-printing" | "vinyl" | "other";
 
 export type IntakeCategory = {
   slug: IntakeCategorySlug;
@@ -31,16 +25,6 @@ export const INTAKE_CATEGORIES: IntakeCategory[] = [
     description: "Vehicle graphics, signage, labels, and cut vinyl applications.",
   },
   {
-    slug: "photography",
-    label: "Photography",
-    description: "Product, portrait, and on-location studio photography.",
-  },
-  {
-    slug: "aerial",
-    label: "Aerial Photography / Videography",
-    description: "Drone photo and video for property, events, and marketing.",
-  },
-  {
     slug: "other",
     label: "Something Else!",
     description: "Have a unique idea? Tell us what you have in mind.",
@@ -56,4 +40,35 @@ export function getIntakeCategory(slug: string | null | undefined): IntakeCatego
 export function intakeDetailsHref(slug: IntakeCategorySlug, kind?: string): string {
   const base = `/projects/new/details?category=${slug}`;
   return kind ? `${base}&kind=${kind}` : base;
+}
+
+/**
+ * Exact project-type labels for services removed from intake.
+ * Compared after lowercasing and collapsing slash spacing, so
+ * "Aerial Photography / Videography" and "aerial photo/video" both match.
+ * This is not a database enum. `Project.projectType` stays a free-text
+ * snapshot, and existing rows are left as stored.
+ */
+const RETIRED_INTAKE_PROJECT_TYPES = new Set([
+  "photography",
+  "aerial",
+  "aerial photography",
+  "aerial videography",
+  "aerial photography/videography",
+  "aerial photo/video",
+  "drone",
+  "drone photography",
+  "drone videography",
+  "drone photo/video",
+]);
+
+export const RETIRED_INTAKE_PROJECT_TYPE_MESSAGE =
+  "That service is no longer available. Choose a different project type.";
+
+export function normalizeIntakeProjectType(value: string): string {
+  return value.trim().toLowerCase().replace(/\s*\/\s*/g, "/").replace(/\s+/g, " ");
+}
+
+export function isRetiredIntakeProjectType(value: string): boolean {
+  return RETIRED_INTAKE_PROJECT_TYPES.has(normalizeIntakeProjectType(value));
 }

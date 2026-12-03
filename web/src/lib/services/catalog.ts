@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Image, Palette, Printer, Smartphone, Sticker } from "lucide-react";
+import { Image, Palette, Printer, Smartphone, Sticker, VectorSquare } from "lucide-react";
 import type { IntakeCategorySlug } from "@/lib/project-intake/categories";
 
 export type ServiceEntry = {
@@ -49,6 +49,18 @@ export const SERVICE_CATALOG: ServiceEntry[] = [
       "Original app icons and coordinated digital icon systems designed for clear recognition, small-scale use, and modern platform requirements.",
     details:
       "Services may include custom app-icon concepts, platform-ready variations, developer handoff assets, adaptive icon preparation, and coordinated UI icon sets. Coding, app development, and store submission are not included unless specifically quoted.",
+  },
+  {
+    id: "vectorization",
+    title: "Vectorization",
+    startingAt:
+      "Projects starting at $95 (Standard) / Projects starting at $175 (Complex)",
+    icon: VectorSquare,
+    intakeCategory: "digital",
+    summary:
+      "Existing logos, lettering, and other raster artwork redrawn as clean vector files for print, signage, apparel, and production.",
+    details:
+      "Standard covers straightforward logos and lettering. Complex covers detailed illustrations, many colors, or fine line work. Final pricing depends on artwork condition, color count, and the deliverables required.",
   },
   {
     id: "vinyl-decals",
