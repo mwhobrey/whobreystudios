@@ -12,7 +12,7 @@ import { SERVICE_CATALOG, SERVICE_PRICING_DISCLAIMER } from "@/lib/services/cata
 export const metadata: Metadata = {
   title: "Services",
   description:
-    "Graphic design, vinyl decals, app icons, and 3D printing services from Whobrey Studios, with starting prices for common project types.",
+    "Graphic design, vectorization, vinyl decals, app icons, and 3D printing services from Whobrey Studios, with starting prices for common project types.",
   alternates: { canonical: "/services" },
 };
 
