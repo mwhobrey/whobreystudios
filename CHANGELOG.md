@@ -4,6 +4,16 @@ All notable changes to the Whobrey Studios client portal (`web/`) are documented
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning uses [SemVer](https://semver.org/) on `web/package.json`.
 
+## [Unreleased]
+
+### Added
+
+- **Vectorization** on `/services`, grouped with the other digital services. Standard projects starting at $95 and Complex projects starting at $175.
+
+### Removed
+
+- Photography and Aerial Photography / Videography from the public project intake picker. Those categories cannot be selected or submitted. Existing projects keep the `projectType` text already stored on the row. No database migration.
+
 ## [0.2.1] - 2026-05-30
 
 ### Added
