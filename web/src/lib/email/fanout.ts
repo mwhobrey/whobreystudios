@@ -3,6 +3,7 @@ import "server-only";
 import type { NotificationType } from "@/generated/prisma/enums";
 import { isEmailConfigured } from "@/lib/email/resend";
 import { enqueueEmail } from "@/lib/email/outbox";
+import type { ProjectIntakeEmailDetails } from "@/lib/email/templates/project-created-content";
 import { getPrisma } from "@/lib/prisma";
 
 type EventInput = {
@@ -65,9 +66,35 @@ async function loadProjectEmailContext(projectId: string | null | undefined) {
       projectType: true,
       contactEmail: true,
       fullName: true,
-      clientUserId: true,
+      businessName: true,
+      phone: true,
+      preferredContactMethod: true,
+      deadline: true,
+      notes: true,
+      serviceType: { select: { name: true } },
+      fileAssets: {
+        orderBy: { createdAt: "asc" },
+        select: { originalName: true },
+      },
     },
   });
+}
+
+function intakeFromProject(
+  project: NonNullable<Awaited<ReturnType<typeof loadProjectEmailContext>>>,
+): ProjectIntakeEmailDetails {
+  return {
+    fullName: project.fullName,
+    businessName: project.businessName,
+    contactEmail: project.contactEmail,
+    phone: project.phone,
+    preferredContactMethod: project.preferredContactMethod,
+    projectType: project.projectType,
+    serviceTypeName: project.serviceType?.name ?? null,
+    deadline: project.deadline ? project.deadline.toISOString() : null,
+    notes: project.notes,
+    files: project.fileAssets.map((file) => ({ filename: file.originalName })),
+  };
 }
 
 async function loadActorName(actorUserId: string | null | undefined) {
@@ -133,6 +160,7 @@ export async function enqueueEmailsForEventBestEffort(
       paymentType: options?.paymentType ?? null,
       amountLabel: options?.amountLabel ?? null,
       forAdmin: options?.forAdmin ?? false,
+      intake: event.type === "project_created" && project ? intakeFromProject(project) : null,
     };
 
     for (const toEmail of addresses) {

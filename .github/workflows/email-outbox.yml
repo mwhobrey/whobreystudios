@@ -1,0 +1,51 @@
+# Drain the production EmailOutbox.
+#
+# Vercel Hobby cron jobs only run once per day, so web/vercel.json intentionally
+# has no crons. This schedule does not depend on the Vercel plan. The repository
+# is public, so scheduled minutes are not billed. The workflow runs only after it
+# is on the default branch; a pull request does not start the schedule.
+name: Drain email outbox
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: email-outbox-drain
+  cancel-in-progress: false
+
+jobs:
+  drain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: POST /api/cron/email-outbox
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          EMAIL_OUTBOX_URL: ${{ secrets.EMAIL_OUTBOX_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CRON_SECRET}" ]; then
+            echo "CRON_SECRET GitHub Actions secret is not set."
+            exit 1
+          fi
+          url="${EMAIL_OUTBOX_URL:-https://whobreystudios.com/api/cron/email-outbox}"
+          case "${url}" in
+            https://*) ;;
+            *)
+              echo "EMAIL_OUTBOX_URL must be an https URL."
+              exit 1
+              ;;
+          esac
+          # The secret is not printed. The response is send counts, not message bodies.
+          curl --fail-with-body --silent --show-error \
+            --retry 2 --retry-delay 5 --retry-all-errors \
+            --max-time 50 \
+            -X POST \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            -H "Accept: application/json" \
+            "${url}"
+          echo

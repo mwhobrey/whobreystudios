@@ -19,7 +19,7 @@ How the Whobrey Studios system is designed, what it connects to, and how data mo
 | **Auth** | Auth.js v5 (`next-auth`) | Config in `web/src/auth.ts`; app uses `@/lib/auth` façade |
 | **Validation** | Zod | Shared schemas in `web/src/lib/schemas/` |
 | **Payments** | Stripe | Checkout Sessions + signed webhooks |
-| **Email** | Resend | Magic links + transactional; outbox + Vercel cron worker |
+| **Email** | Resend | Magic links + transactional; outbox drained by GitHub Actions |
 | **Object storage** | Local disk / Cloudflare R2 | S3-compatible via `@aws-sdk/client-s3` |
 | **Hosting** | Vercel | App root directory = `web/` |
 | **Issue tracking** | Linear | Team `WHO` |
@@ -219,7 +219,8 @@ Multiple versions per project; UI uses latest via `getLatestQuoteForProject`.
 | **Stripe** | Deposit + final payments | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | `lib/payments/*`, `api/webhooks/stripe` |
 | **Resend** | Email + magic links | `RESEND_API_KEY`, `EMAIL_FROM` | `lib/email/resend.ts` |
 | **Cloudflare R2** | Production file storage | `STORAGE_PROVIDER=r2`, `STORAGE_*` | `lib/storage/project-files.ts` |
-| **Vercel Cron** | Email outbox worker | `CRON_SECRET` | `api/cron/email-outbox` |
+| **GitHub Actions** | Email outbox worker (every 5 minutes) | `CRON_SECRET` | `api/cron/email-outbox` |
+| **Projects feed** | Read-only bot API for new requests | `PROJECTS_FEED_TOKEN` | `api/admin/projects` |
 | **Neon** | Managed Postgres (prod) | `DATABASE_URL` (pooled) | Prisma |
 | **Linear** (dev tooling) | Issue tracking via MCP | `LINEAR_DEFAULT_TEAM=WHO` | Cursor MCP, not runtime |
 
@@ -228,7 +229,9 @@ Multiple versions per project; UI uses latest via `getLatestQuoteForProject`.
 | Endpoint | Caller | Auth |
 |----------|--------|------|
 | `POST /api/webhooks/stripe` | Stripe | Signature verification (`STRIPE_WEBHOOK_SECRET`) |
-| `POST /api/cron/email-outbox` | Vercel cron | `Authorization: Bearer $CRON_SECRET` |
+| `GET` or `POST /api/cron/email-outbox` | GitHub Actions (`.github/workflows/email-outbox.yml`) | `Authorization: Bearer $CRON_SECRET`. Unset, missing, or wrong secret is 401. Default drain URL is `https://whobreystudios.com/api/cron/email-outbox`. |
+| `GET /api/admin/projects` | Bot with `PROJECTS_FEED_TOKEN` | `Authorization: Bearer $PROJECTS_FEED_TOKEN`. No session. Projects with `createdAt` strictly after `since`, newest first. |
+| `GET /api/admin/projects/:id` | Bot with `PROJECTS_FEED_TOKEN` | Same bearer token. One project, or 404. |
 
 ---
 

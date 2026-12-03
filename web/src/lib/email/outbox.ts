@@ -1,8 +1,13 @@
 import "server-only";
 
 import type { EmailOutboxStatus } from "@/generated/prisma/enums";
+import {
+  listProjectIntakeFileNames,
+  loadProjectIntakeForEmail,
+} from "@/lib/data/projects-feed";
 import { getPrisma } from "@/lib/prisma";
 import { renderEmailTemplate, type EmailTemplatePayload } from "@/lib/email/templates/render";
+import { parseIntakeDetails } from "@/lib/email/templates/project-created-content";
 import { isEmailConfigured, sendEmail } from "@/lib/email/resend";
 
 const MAX_ATTEMPTS = 5;
@@ -75,17 +80,44 @@ function parsePayloadJson(payloadJson: string): EmailTemplatePayload {
           : null,
       amountLabel: typeof raw.amountLabel === "string" ? raw.amountLabel : null,
       forAdmin: raw.forAdmin === true,
+      intake: parseIntakeDetails(raw.intake),
     };
   } catch {
     return { title: "Whobrey Studios", body: payloadJson };
   }
 }
 
-function buildOutboxMessage(
+/**
+ * File uploads finish after the project row is created, so names are read at send time.
+ * Older queued rows have no intake snapshot; those are filled from the project row here
+ * so a request that has been waiting in the outbox still goes out with the full details.
+ */
+async function withIntakeAtSend(
+  templateKey: string,
+  payload: EmailTemplatePayload,
+): Promise<EmailTemplatePayload> {
+  if (templateKey !== "project_created" || !payload.projectId) return payload;
+  try {
+    if (!payload.intake) {
+      const intake = await loadProjectIntakeForEmail(payload.projectId);
+      return intake ? { ...payload, intake } : payload;
+    }
+    const files = await listProjectIntakeFileNames(payload.projectId);
+    return { ...payload, intake: { ...payload.intake, files } };
+  } catch (error) {
+    console.error("[email-outbox] intake lookup failed", {
+      projectId: payload.projectId,
+      error: error instanceof Error ? error.name : "unknown_error",
+    });
+    return payload;
+  }
+}
+
+async function buildOutboxMessage(
   templateKey: string,
   payloadJson: string,
-): { subject: string; html: string; text: string } {
-  const payload = parsePayloadJson(payloadJson);
+): Promise<{ subject: string; html: string; text: string }> {
+  const payload = await withIntakeAtSend(templateKey, parsePayloadJson(payloadJson));
   return renderEmailTemplate(templateKey, payload);
 }
 
@@ -118,7 +150,7 @@ export async function processEmailOutbox(batchSize = 20): Promise<ProcessOutboxR
   for (const row of rows) {
     result.processed += 1;
     const attempts = row.attempts + 1;
-    const { subject, html, text } = buildOutboxMessage(row.templateKey, row.payloadJson);
+    const { subject, html, text } = await buildOutboxMessage(row.templateKey, row.payloadJson);
 
     try {
       await sendEmail({ to: row.toEmail, subject, html, text });

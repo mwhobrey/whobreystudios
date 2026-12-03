@@ -98,7 +98,7 @@ Set these in Vercel Project Settings -> Environment Variables (Production):
 |---|---|---|---|
 | `DATABASE_URL` | yes | `postgresql://...` | Neon project connection string (pooled) |
 | `AUTH_SECRET` | yes | 64+ random chars | Generate locally (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`) |
-| `AUTH_URL` | yes | `https://demo.clientdomain.com` | Final production URL |
+| `AUTH_URL` | yes | `https://whobreystudios.com` | Public origin. Email admin links are `${AUTH_URL}/admin/projects/:id` (`NEXTAUTH_URL` only if `AUTH_URL` is unset). No `NEXT_PUBLIC_APP_URL`. |
 | `MAX_UPLOAD_BYTES` | optional | `52428800` | Keep default or raise/lower |
 | `STORAGE_PROVIDER` | yes | `r2` | Explicitly set to R2 in production |
 | `STORAGE_BUCKET` | yes | `whobrey-demo-files` | Cloudflare R2 bucket name |
@@ -114,6 +114,8 @@ Set these in Vercel Project Settings -> Environment Variables (Production):
 | `STRIPE_SECRET_KEY` | yes (payments) | `sk_test_...` | Stripe Dashboard → Developers → API keys (test mode) |
 | `STRIPE_WEBHOOK_SECRET` | yes (payments) | `whsec_...` | Stripe CLI (`stripe listen`) or Dashboard webhook signing secret |
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | optional | `pk_test_...` | Same API keys page; hosted Checkout works without it in v1 |
+| `CRON_SECRET` | yes (email drain) | long random string | `openssl rand -base64 48`. Same value must be a GitHub Actions secret. |
+| `PROJECTS_FEED_TOKEN` | yes (bot feed) | 32+ characters | `openssl rand -base64 48`. Vercel Production (and Preview only if a bot calls preview). Redeploy after setting it. |
 
 Notes:
 - `STORAGE_PROVIDER` defaults to local mode in development if not set.
@@ -148,15 +150,27 @@ Notes:
 1. Create a Resend account and API key → `RESEND_API_KEY` in Vercel / local `web/.env`.
 2. Add and verify sending domain **`whobrey-studios.llc`** (SPF/DKIM records at your DNS host).
 3. Set `EMAIL_FROM` e.g. `Whobrey Studios <portal@whobrey-studios.llc>`.
-4. **Outbox worker (WHO-22):** set `CRON_SECRET` and schedule something to call the drain route:
+4. **Outbox worker (WHO-22):** set `CRON_SECRET` on Vercel and schedule something to call the drain route:
    - Path: `GET` or `POST` `https://<your-domain>/api/cron/email-outbox`
    - Header: `Authorization: Bearer <CRON_SECRET>`
    - Optional query: `?batchSize=20` (max 100)
-   - **Vercel Hobby:** built-in Cron is limited to **once per day** (no `*/5` schedules). We do **not** ship a Vercel cron in `web/vercel.json` for that reason.
-   - **Recommended (demo):** [cron-job.org](https://cron-job.org) (or similar) — free tier can hit the URL every 5 minutes with the Bearer header.
-   - **Optional Vercel Pro:** add to `web/vercel.json`: `"crons": [{ "path": "/api/cron/email-outbox", "schedule": "*/5 * * * *" }]`
+   - The route rejects a missing `CRON_SECRET`, a missing bearer, and a wrong bearer with **401**. Comparison is SHA-256 then `crypto.timingSafeEqual`.
+   - **Vercel Hobby:** built-in Cron is limited to **once per day** (no `*/5` schedules). We do **not** ship a Vercel cron in `web/vercel.json` for that reason. A daily cron would leave a request sitting until the next day.
+   - **Shipped drain:** `.github/workflows/email-outbox.yml` runs every 5 minutes (`*/5 * * * *`) and POSTs the production URL. This repo is public, so those minutes are not billed. The schedule runs only after the workflow file is on `main`.
+     - GitHub Actions secret `CRON_SECRET` — the same value as Vercel Production.
+     - Optional GitHub Actions secret `EMAIL_OUTBOX_URL` — defaults to `https://whobreystudios.com/api/cron/email-outbox`. Set it only when the drain should hit a different host.
+     - The new-request email's admin link is not hardcoded. `getAppBaseUrl()` in `web/src/lib/email/urls.ts` uses `AUTH_URL`, then `NEXTAUTH_URL`. Production `AUTH_URL` must be `https://whobreystudios.com`.
+     - After the secrets exist, run the workflow once with **workflow_dispatch** to drain anything already pending (including a request that was queued while nothing was calling the route).
+   - **Vercel Pro alternative:** `"crons": [{ "path": "/api/cron/email-outbox", "schedule": "*/5 * * * *" }]` in `web/vercel.json`. Not used here, because Hobby would reject that schedule.
+   - **Fallback:** [cron-job.org](https://cron-job.org) can hit the same URL every 5 minutes with the Bearer header if Actions is unavailable.
    - Local drain: `cd web && npm run verify:email-outbox` (needs `DATABASE_URL`; Resend keys optional — rows stay pending if unset).
-5. Dev without domain verify: Resend onboarding domain works for test sends only.
+5. **Projects feed (bots):** set `PROJECTS_FEED_TOKEN` (`openssl rand -base64 48`, at least 32 characters) on Vercel and redeploy.
+   - `GET /api/admin/projects?since=<ISO-8601>` — projects with **`createdAt` after `since`** (not `updatedAt`), newest first. `limit` defaults to 50 and maxes at 100. Pass `cursor` from `nextCursor` to page.
+   - `GET /api/admin/projects/<id>` — one project, `404` when missing, `400` when `since` or the id is invalid.
+   - Header: `Authorization: Bearer <PROJECTS_FEED_TOKEN>`. Wrong or missing token is **401**. Unset or too-short token is **503**. No session cookie fallback and no CORS.
+   - Response includes contact fields, service type, status, timestamps, and file metadata (filename, size, mime, createdAt). There is no S3 presigner in this repo, so file bytes stay on the session download route and the feed does not return signed URLs.
+   - First backfill: `since=1970-01-01T00:00:00Z`. Pollers should keep `nextCursor` within a page and, on the next poll, use a `since` at or just before the newest `createdAt` they have already stored (the filter is exclusive).
+6. Dev without domain verify: Resend onboarding domain works for test sends only.
 
 **E2E smoke (WHO-7):**
 
@@ -202,7 +216,7 @@ Magic-link and studio login attempts are counted in Postgres (`AuthRateLimit`). 
 | Install Command | *(default)* `npm install` |
 | Output Directory | *(default)* Next.js |
 
-`web/vercel.json` is intentionally empty of crons on **Hobby** — use an external scheduler (see §3.3).
+`web/vercel.json` is intentionally empty of crons on **Hobby** — GitHub Actions drains the outbox every 5 minutes (see §3.3).
 
 ## 5) Database Setup (Migrate + Seed)
 

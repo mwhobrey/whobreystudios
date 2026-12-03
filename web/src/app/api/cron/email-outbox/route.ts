@@ -1,24 +1,16 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
+import { cronRequestAuthorized } from "@/lib/auth/bearer-secret";
 import { processEmailOutbox } from "@/lib/email/outbox";
 
 export const runtime = "nodejs";
 
+/**
+ * Fail closed unless `Authorization: Bearer` matches `CRON_SECRET`.
+ * Unset secret, missing header, and a wrong token all return 401.
+ * Comparison hashes both sides, then uses `crypto.timingSafeEqual`.
+ */
 function verifyCronSecret(request: Request): boolean {
-  const expected = process.env.CRON_SECRET?.trim();
-  if (!expected) return false;
-
-  const auth = request.headers.get("authorization");
-  if (!auth?.startsWith("Bearer ")) return false;
-
-  const provided = auth.slice("Bearer ".length).trim();
-  if (provided.length !== expected.length) return false;
-
-  try {
-    return timingSafeEqual(Buffer.from(provided), Buffer.from(expected));
-  } catch {
-    return false;
-  }
+  return cronRequestAuthorized(request, process.env.CRON_SECRET);
 }
 
 function parseBatchSize(request: Request): number {
