@@ -10,8 +10,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 - **Vectorization** on `/services`, grouped with the other digital services. Standard projects starting at $95 and Complex projects starting at $175.
 
+### Changed
+
+- Homepage hero sample is a cut-vinyl lettering proof for a logo and branding project. The illustrative quote amounts on that card are unchanged.
+- Vinyl intake copy describes cut vinyl decals, lettering, labels, and window graphics.
+- The default seeded service list uses "Vinyl decal". The next seed renames a leftover "Vehicle wrap / decal" service type when that row is still present.
+
 ### Removed
 
+- Vehicle wraps from the public site. The homepage title and hero, FAQ, metadata (description, keywords, Open Graph, Twitter, and JSON-LD), and the Open Graph image no longer offer vehicle wraps. Whobrey Studios does not offer vehicle wraps.
 - Photography and Aerial Photography / Videography from the public project intake picker. Those categories cannot be selected or submitted. Existing projects keep the `projectType` text already stored on the row. No database migration.
 
 ## [0.2.1] - 2026-05-30

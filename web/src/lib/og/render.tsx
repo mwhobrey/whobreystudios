@@ -37,7 +37,7 @@ export async function renderBrandOgImage() {
             textTransform: "uppercase",
           }}
         >
-          Graphic Design · Vinyl Decals · Vehicle Wraps · Signage
+          Logos · Vinyl Decals · App Icons · 3D Printing
         </div>
       </div>
     ),
