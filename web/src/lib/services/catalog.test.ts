@@ -142,3 +142,49 @@ describe("vectorization pricing", () => {
     assert.ok(hits.length >= 1);
   });
 });
+
+/** CSS utilities, code identifiers, and the idiom "wrap up" are not a service. */
+const CODE_WRAP_TOKEN =
+  /^(?:flex-wrap|flex-wrap-reverse|text-wrap|whitespace-pre-wrap|word-wrap|overflow-wrap|overflow-wrap-anywhere)$/i;
+
+function wrapServiceTokens(line: string): string[] {
+  const withoutIdiom = line.replace(/\bwrap(?:ped)?\s+up\b/gi, " ");
+  const tokens = withoutIdiom.match(/\b[\w-]*wrap\w*\b/gi) ?? [];
+  return tokens.filter((token) => !CODE_WRAP_TOKEN.test(token) && !/^wrappers?$/i.test(token));
+}
+
+describe("vehicle wraps", () => {
+  it("treats only wrap-as-a-service wording as a hit", () => {
+    assert.deepEqual(wrapServiceTokens("flex flex-wrap items-center"), []);
+    assert.deepEqual(wrapServiceTokens("whitespace-pre-wrap text-wrap overflow-wrap"), []);
+    assert.deepEqual(wrapServiceTokens("Server action wrapper for messages"), []);
+    assert.deepEqual(
+      wrapServiceTokens("Please confirm final approval so we can wrap up."),
+      [],
+    );
+    assert.deepEqual(wrapServiceTokens("Final payment is being wrapped up before delivery."), []);
+    assert.deepEqual(wrapServiceTokens("vehicle wraps"), ["wraps"]);
+    assert.deepEqual(wrapServiceTokens("Vehicle wrap layout"), ["wrap"]);
+    assert.deepEqual(wrapServiceTokens("Vehicle wrap / decal"), ["wrap"]);
+    assert.deepEqual(wrapServiceTokens("Custom vinyl, wraps, and print jobs"), ["wraps"]);
+    assert.deepEqual(wrapServiceTokens("fleet wrap"), ["wrap"]);
+    assert.deepEqual(wrapServiceTokens("a wrapped vehicle"), ["wrapped"]);
+  });
+
+  it("keeps vehicle wrap and wrap-as-a-service wording out of public copy and metadata", () => {
+    const files = siteCopyFiles();
+    files.push(path.join(webRoot, "public/manifest.webmanifest"));
+    const hits: string[] = [];
+    for (const file of files) {
+      const lines = readFileSync(file, "utf8").split(/\r?\n/);
+      lines.forEach((line, index) => {
+        const tokens = wrapServiceTokens(line);
+        if (tokens.length === 0) return;
+        hits.push(
+          `${path.relative(repoRoot, file)}:${index + 1} ${tokens.join(", ")} :: ${line.trim()}`,
+        );
+      });
+    }
+    assert.deepEqual(hits, []);
+  });
+});

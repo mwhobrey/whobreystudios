@@ -22,7 +22,7 @@ export const INTAKE_CATEGORIES: IntakeCategory[] = [
   {
     slug: "vinyl",
     label: "Vinyl Decals",
-    description: "Vehicle graphics, signage, labels, and cut vinyl applications.",
+    description: "Cut vinyl decals, lettering, labels, and window graphics.",
   },
   {
     slug: "other",

@@ -57,10 +57,30 @@ async function main() {
     });
   }
 
+  const vinylDecalName = "Vinyl decal";
+  const retiredWrap = await prisma.serviceType.findUnique({
+    where: { name: "Vehicle wrap / decal" },
+  });
+  if (retiredWrap) {
+    const vinylDecal = await prisma.serviceType.findUnique({ where: { name: vinylDecalName } });
+    if (!vinylDecal) {
+      await prisma.serviceType.update({
+        where: { id: retiredWrap.id },
+        data: { name: vinylDecalName },
+      });
+    } else {
+      await prisma.project.updateMany({
+        where: { serviceTypeId: retiredWrap.id },
+        data: { serviceTypeId: vinylDecal.id },
+      });
+      await prisma.serviceType.delete({ where: { id: retiredWrap.id } });
+    }
+  }
+
   const serviceDefaults = [
     "Logo",
     "Brand identity",
-    "Vehicle wrap / decal",
+    vinylDecalName,
     "Social media graphics",
     "Print design",
     "Website graphics",
