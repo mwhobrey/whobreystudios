@@ -221,6 +221,7 @@ Multiple versions per project; UI uses latest via `getLatestQuoteForProject`.
 | **Cloudflare R2** | Production file storage | `STORAGE_PROVIDER=r2`, `STORAGE_*` | `lib/storage/project-files.ts` |
 | **GitHub Actions** | Email outbox worker (every 5 minutes) | `CRON_SECRET` | `api/cron/email-outbox` |
 | **Projects feed** | Read-only bot API for new requests | `PROJECTS_FEED_TOKEN` | `api/admin/projects` |
+| **Studio request webhook** | POST JSON after a new project request is saved | `STUDIO_REQUEST_WEBHOOK_URL`, `STUDIO_REQUEST_WEBHOOK_SECRET` | `lib/studio/request-webhook.ts` |
 | **Neon** | Managed Postgres (prod) | `DATABASE_URL` (pooled) | Prisma |
 | **Linear** (dev tooling) | Issue tracking via MCP | `LINEAR_DEFAULT_TEAM=WHO` | Cursor MCP, not runtime |
 
@@ -232,6 +233,8 @@ Multiple versions per project; UI uses latest via `getLatestQuoteForProject`.
 | `GET` or `POST /api/cron/email-outbox` | GitHub Actions (`.github/workflows/email-outbox.yml`) | `Authorization: Bearer $CRON_SECRET`. Unset, missing, or wrong secret is 401. Default drain URL is `https://whobreystudios.com/api/cron/email-outbox`. |
 | `GET /api/admin/projects` | Bot with `PROJECTS_FEED_TOKEN` | `Authorization: Bearer $PROJECTS_FEED_TOKEN`. No session. Projects with `createdAt` strictly after `since`, newest first. |
 | `GET /api/admin/projects/:id` | Bot with `PROJECTS_FEED_TOKEN` | Same bearer token. One project, or 404. |
+
+Outbound, not an inbound route: after `insertProject` saves a row, `after()` POSTs `project.created` to `STUDIO_REQUEST_WEBHOOK_URL` with `Authorization: Bearer $STUDIO_REQUEST_WEBHOOK_SECRET` and `Content-Type: application/json`. The URL must be `https` (`http` only for localhost when `NODE_ENV=development`). Either env var empty skips the ping. Timeout is 5 seconds. A non-2xx response, timeout, or throw is logged with the request id and a status or error name, and does not change the customer's save. The body is the request id, `${AUTH_URL}/admin/projects/:id` (same `AUTH_URL` → `NEXTAUTH_URL` → `http://localhost:3000` helper as admin email links), created time, customer name, email, phone, preferred contact, service (`projectType`), `budget: null` (no budget column), deadline, and notes trimmed to 2000 characters. No file bytes or secrets.
 
 ---
 

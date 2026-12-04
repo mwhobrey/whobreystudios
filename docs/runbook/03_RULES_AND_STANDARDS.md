@@ -80,6 +80,7 @@ Never leak whether a resource exists vs forbidden — prefer generic errors wher
 | Service | Pattern |
 |---------|---------|
 | **Email / notifications** | `*BestEffort` helpers — primary DB transaction commits even if fan-out fails |
+| **Studio request webhook** | `after()` POST. Empty env skips. Non-2xx, timeout, and throw log the request id plus a status or error name, and never fail intake |
 | **Email outbox** | Failed sends stay in `EmailOutbox` with `attempts` + `lastError`; cron retries |
 | **Stripe webhook** | Verify signature first; return non-2xx only on unexpected errors (Stripe retries) |
 | **Storage upload** | Roll back or avoid creating `FileAsset` if byte write fails |
@@ -122,8 +123,9 @@ There is no large automated test suite yet. Release confidence comes from script
 ```powershell
 npm run lint                    # ESLint
 npm run build                   # Production build (includes prisma generate)
-npm run verify:tranche          # lint + projects-feed tests + build + checklist + critical path
+npm run verify:tranche          # lint + projects-feed tests + studio webhook tests + build + checklist + critical path
 npm run test:projects-feed      # feed auth, validation, JSON shape, email escaping
+npm run test:studio-webhook     # new-request webhook payload, skip, and failure isolation
 npm run verify:ui-polish        # UI polish manual checklist
 npm run verify:payment-amounts  # Payment math sanity
 npm run verify:email-outbox     # Email outbox (needs Resend configured)

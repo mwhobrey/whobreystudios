@@ -88,7 +88,8 @@ Intake UX config (static categories, not DB): `lib/project-intake/categories.ts`
 | `lib/schemas/` | Zod parsers: project, quote, message, service-type, file-upload |
 | `lib/payments/` | Stripe adapter, checkout, webhook handler, amount math |
 | `lib/storage/project-files.ts` | Local vs R2 read/write |
-| `lib/email/` | Resend, outbox queue, templates, notification fan-out |
+| `lib/email/` | Resend, outbox queue, templates, notification fan-out, public app URL (`app-base-url.ts`) |
+| `lib/studio/request-webhook.ts` | Fire-and-forget `project.created` POST after a request is saved |
 | `lib/legal/documents.ts` | Load markdown legal content |
 | `lib/brand/assets.ts` | Brand asset path helpers |
 | `lib/prisma.ts` | Singleton Prisma client |
@@ -261,6 +262,8 @@ There is **no global client state library** (no Redux, Zustand, Jotai).
 | Templates | `lib/email/templates/render.ts`, `lib/email/templates/project-created-content.ts` |
 | Projects feed | `lib/admin/projects-feed.ts` (auth, validation, JSON shape), `lib/data/projects-feed.ts` (reads) |
 | Resend send | `lib/email/resend.ts` |
+| Studio request webhook | `lib/studio/request-webhook.ts` (scheduled from `lib/data/projects.ts` `insertProject`) |
+| Admin project links | `lib/email/app-base-url.ts` (`AUTH_URL`, then `NEXTAUTH_URL`, then `http://localhost:3000`) |
 | Bell UI | `components/notification-bell.tsx` |
 
 ---
@@ -272,6 +275,7 @@ There is **no global client state library** (no Redux, Zustand, Jotai).
 | `verify-critical-path.mjs` | `verify:critical-path` |
 | `src/lib/window-decal/*.test.ts` | `test:window-decal` (tsx + node:test; color, geometry, file validation) |
 | `src/lib/admin/projects-feed.test.ts`, `src/lib/auth/bearer-secret.test.ts`, `src/lib/email/templates/project-created-content.test.ts` | `test:projects-feed` (feed auth, validation, JSON shape, email escaping). Included in `verify:tranche`. |
+| `src/lib/studio/request-webhook.test.ts` | `test:studio-webhook` (payload, skip, failure does not fail the save). Included in `verify:tranche`. |
 | `tranche-regression-checklist.mjs` | `verify:tranche-checklist` |
 | `payment-amounts-check.mjs` | `verify:payment-amounts` |
 | `ui-polish-checklist.mjs` | `verify:ui-polish` |
