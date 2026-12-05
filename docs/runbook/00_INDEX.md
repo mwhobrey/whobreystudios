@@ -98,3 +98,4 @@ Whobrey Studios is a **dual-role web application** for a graphic design business
 |------|--------|
 | 2026-05-22 | Split monolithic runbook into 00–04 series |
 | 2026-11-30 | Projects feed token API, new-request email body, GitHub Actions outbox drain |
+| 2026-12-04 | Studio request webhook after a project request is saved |

@@ -116,6 +116,8 @@ Set these in Vercel Project Settings -> Environment Variables (Production):
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | optional | `pk_test_...` | Same API keys page; hosted Checkout works without it in v1 |
 | `CRON_SECRET` | yes (email drain) | long random string | `openssl rand -base64 48`. Same value must be a GitHub Actions secret. |
 | `PROJECTS_FEED_TOKEN` | yes (bot feed) | 32+ characters | `openssl rand -base64 48`. Vercel Production (and Preview only if a bot calls preview). Redeploy after setting it. |
+| `STUDIO_REQUEST_WEBHOOK_URL` | no | `https://example.com/hooks/studio` | Optional. `https` URL that receives a POST when a project request is saved. `http` is allowed only for localhost in development. Empty skips the ping. |
+| `STUDIO_REQUEST_WEBHOOK_SECRET` | no | long random string | Optional. Sent as `Authorization: Bearer <secret>`. Empty skips the ping. Generate with `openssl rand -base64 48`. |
 
 Notes:
 - `STORAGE_PROVIDER` defaults to local mode in development if not set.
@@ -159,7 +161,7 @@ Notes:
    - **Shipped drain:** `.github/workflows/email-outbox.yml` runs every 5 minutes (`*/5 * * * *`) and POSTs the production URL. This repo is public, so those minutes are not billed. The schedule runs only after the workflow file is on `main`.
      - GitHub Actions secret `CRON_SECRET` — the same value as Vercel Production.
      - Optional GitHub Actions secret `EMAIL_OUTBOX_URL` — defaults to `https://whobreystudios.com/api/cron/email-outbox`. Set it only when the drain should hit a different host.
-     - The new-request email's admin link is not hardcoded. `getAppBaseUrl()` in `web/src/lib/email/urls.ts` uses `AUTH_URL`, then `NEXTAUTH_URL`. Production `AUTH_URL` must be `https://whobreystudios.com`.
+     - The new-request email's admin link is not hardcoded. `getAppBaseUrl()` in `web/src/lib/email/app-base-url.ts` (re-exported from `urls.ts`) uses `AUTH_URL`, then `NEXTAUTH_URL`. Production `AUTH_URL` must be `https://whobreystudios.com`.
      - After the secrets exist, run the workflow once with **workflow_dispatch** to drain anything already pending (including a request that was queued while nothing was calling the route).
    - **Vercel Pro alternative:** `"crons": [{ "path": "/api/cron/email-outbox", "schedule": "*/5 * * * *" }]` in `web/vercel.json`. Not used here, because Hobby would reject that schedule.
    - **Fallback:** [cron-job.org](https://cron-job.org) can hit the same URL every 5 minutes with the Bearer header if Actions is unavailable.
@@ -170,7 +172,12 @@ Notes:
    - Header: `Authorization: Bearer <PROJECTS_FEED_TOKEN>`. Wrong or missing token is **401**. Unset or too-short token is **503**. No session cookie fallback and no CORS.
    - Response includes contact fields, service type, status, timestamps, and file metadata (filename, size, mime, createdAt). There is no S3 presigner in this repo, so file bytes stay on the session download route and the feed does not return signed URLs.
    - First backfill: `since=1970-01-01T00:00:00Z`. Pollers should keep `nextCursor` within a page and, on the next poll, use a `since` at or just before the newest `createdAt` they have already stored (the filter is exclusive).
-6. Dev without domain verify: Resend onboarding domain works for test sends only.
+6. **Studio request webhook (optional):** set both `STUDIO_REQUEST_WEBHOOK_URL` and `STUDIO_REQUEST_WEBHOOK_SECRET` on Vercel only when a receiver exists, then redeploy. Leave both empty to skip the ping.
+   - URL must be `https`. `http` is allowed only for `localhost`, `127.0.0.1`, or `::1` when `NODE_ENV=development`. Any other URL is skipped and logged once, without the URL.
+   - After `insertProject` saves a row, `after()` from `next/server` POSTs JSON. Header: `Authorization: Bearer <STUDIO_REQUEST_WEBHOOK_SECRET>` and `Content-Type: application/json`. Timeout: 5 seconds. Redirects are not followed.
+   - Body: `event` (`project.created`), `id`, `adminUrl` (`${AUTH_URL}/admin/projects/:id`, same helper as the new-request email: `AUTH_URL`, then `NEXTAUTH_URL`, then `http://localhost:3000`), `createdAt`, `customerName`, `email`, `phone`, `preferredContact`, `service` (stored `projectType`), `budget` (always `null` — there is no budget column), `deadline`, `description` (notes trimmed to 2000 characters). Missing values are `null`. No file bytes, attachments, passwords, or tokens.
+   - A timeout, throw, or non-2xx response is logged with the request id and a status or error name only. The customer's save still succeeds. Guest intake, signed-in intake, and `POST /api/projects` all go through `insertProject`, so retired-category rejections (which throw before the insert) do not fire it.
+7. Dev without domain verify: Resend onboarding domain works for test sends only.
 
 **E2E smoke (WHO-7):**
 

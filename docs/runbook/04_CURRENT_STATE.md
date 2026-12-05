@@ -4,7 +4,7 @@ What works today, what doesn't, and what to build next. **This file should chang
 
 **See also:** [00_INDEX.md](./00_INDEX.md) · [DESIGN.md](../../DESIGN.md) · [docs/linear-workspace.md](../linear-workspace.md)
 
-_Last reviewed: 2026-12-03_
+_Last reviewed: 2026-12-04_
 
 ---
 
@@ -87,6 +87,7 @@ _Last reviewed: 2026-12-03_
 - [x] New-request email includes the intake (name, business, email, phone, preferred contact, service, deadline, notes, file names) plus the admin link. User-provided values are HTML-escaped. Resend gets a plain-text part.
 - [x] File names on that email are read when the outbox row is sent, so a signed-in client's intake uploads are included if they finish before the drain. Guest intake does not store attachments, so those emails say there are no files. A queued row from before this template still picks up the project at send time.
 - [x] Best-effort fan-out (primary transaction not blocked by email failure)
+- [x] Studio request webhook: after a request row is saved, `after()` POSTs `project.created` JSON to `STUDIO_REQUEST_WEBHOOK_URL` with a bearer secret. Skipped when either env var is empty. https required (`http` localhost only in development). Failures log the request id and a status or error name, and do not change the customer's save. `budget` is null — the model has no budget column. Notes are trimmed to 2000 characters. No file bytes.
 
 ### Admin settings & content
 
@@ -125,6 +126,7 @@ These are **not necessarily bugs** — often missing config or deliberate deferr
 | **Magic link login** | Requires Resend | Without `RESEND_API_KEY`, use seeded password locally |
 | **Transactional email delivery** | Requires Resend + the Actions drain | Outbox fills immediately. Sending needs `RESEND_API_KEY`, `EMAIL_FROM`, a Vercel `CRON_SECRET`, and the same `CRON_SECRET` as a GitHub Actions secret. Vercel Hobby cron is once a day, so `vercel.json` has no crons. The 5-minute schedule starts only after the workflow is on `main`. Rows already `failed` (5 attempts) are not retried. |
 | **Projects feed** | Requires `PROJECTS_FEED_TOKEN` | Unset or shorter than 32 characters returns 503. Bots need the bearer token. Signed file URLs are not available. |
+| **Studio request webhook** | Optional | Set both `STUDIO_REQUEST_WEBHOOK_URL` (`https`) and `STUDIO_REQUEST_WEBHOOK_SECRET` or the ping is skipped. This change does not set them on Vercel. |
 | **Payments** | Requires Stripe env + webhook | Without keys, `NoopPaymentAdapter` — no real checkout |
 | **File storage (prod)** | Requires R2 config | Local dev uses disk; Vercel needs `STORAGE_PROVIDER=r2` |
 | **SMS / text notifications** | Not built | Client wants SMS/push (decisions F1) — WHO-11 |

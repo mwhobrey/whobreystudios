@@ -8,6 +8,7 @@ import type { UserRole } from "@/generated/prisma/enums";
 import type { ProjectStatus } from "@/generated/prisma/enums";
 import { fanOutEventBestEffort, listAdminUserIds } from "@/lib/data/notifications";
 import { isRetiredIntakeProjectType } from "@/lib/project-intake/categories";
+import { scheduleStudioRequestWebhook } from "@/lib/studio/request-webhook";
 
 const clientUserSelect = {
   id: true,
@@ -139,6 +140,19 @@ export async function insertProject(clientUserId: string | null, data: CreatePro
       notes: data.notes ?? null,
     },
     ...projectWithClient,
+  });
+
+  // Retired categories and invalid service types throw before the insert, so they never ping.
+  scheduleStudioRequestWebhook({
+    id: created.id,
+    createdAt: created.createdAt,
+    fullName: created.fullName,
+    contactEmail: created.contactEmail,
+    phone: created.phone,
+    preferredContactMethod: created.preferredContactMethod,
+    projectType: created.projectType,
+    deadline: created.deadline,
+    notes: created.notes,
   });
 
   const adminIds = await listAdminUserIds();
