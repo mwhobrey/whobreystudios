@@ -8,7 +8,7 @@ import { MarketingHeader } from "@/components/marketing/marketing-header";
 import { Wordmark } from "@/components/brand/wordmark";
 
 export const metadata: Metadata = {
-  title: { absolute: "Whobrey Studios | Graphic Design, Vinyl Decals & Vehicle Wraps" },
+  title: { absolute: "Whobrey Studios | Logos, Vinyl Decals & 3D Printing" },
   alternates: { canonical: "/" },
 };
 
@@ -46,9 +46,9 @@ export default async function Home() {
               and production support, direct from Whobrey Studios.
             </h1>
             <p className="mt-6 max-w-xl text-balance text-base text-text-muted sm:text-lg">
-              From logos and digital brand assets to vinyl decals, signage, and wide-format
-              deliverables, submit your project, review proofs, and receive final files in one
-              secure client area.
+              Logos and branding, digital graphics, vectorization, vinyl decals and lettering, app
+              icons, and 3D printing. Submit your project, review proofs, and receive final files
+              in one secure client area.
             </p>
 
             {user ? (
@@ -123,14 +123,15 @@ function HeroArtifact() {
         </div>
 
         <p className="mt-4 ws-mono text-xs text-text-faint uppercase tracking-wider">
-          Project · Vinyl decal · vehicle wrap
+          Project · Logo & branding · vinyl lettering
         </p>
-        <h3 className="mt-1 text-lg font-semibold text-text-primary">Northwood Auto LLC</h3>
+        <h3 className="mt-1 text-lg font-semibold text-text-primary">Cedar & Pine</h3>
+        <VinylLetteringProof />
 
         <ul className="mt-4 space-y-2 text-sm">
           {[
             ["Brand concept pack · 3 directions", "$ 480.00"],
-            ["Vehicle wrap layout", "$ 720.00"],
+            ["Vinyl lettering layout", "$ 720.00"],
             ["2 included revisions", "$ 0.00"],
           ].map(([label, amt]) => (
             <li
@@ -168,5 +169,94 @@ function HeroArtifact() {
         </p>
       </div>
     </div>
+  );
+}
+
+function VinylLetteringProof() {
+  return (
+    <figure className="mt-4 overflow-hidden rounded-xl border border-[color:var(--border-subtle)] bg-[color:var(--surface-sunken)]">
+      <figcaption className="flex items-center justify-between px-3 pt-2.5">
+        <span className="ws-eyebrow">Proof · cut vinyl</span>
+        <span className="ws-mono text-[10px] uppercase tracking-wider text-text-faint">
+          White + teal
+        </span>
+      </figcaption>
+      <svg
+        viewBox="0 0 360 96"
+        role="img"
+        aria-label="Cut vinyl lettering proof for Cedar and Pine"
+        className="h-24 w-full"
+      >
+        <rect
+          x="18"
+          y="8"
+          width="324"
+          height="76"
+          rx="10"
+          fill="rgba(255,255,255,0.03)"
+          stroke="rgba(255,255,255,0.08)"
+        />
+        <rect x="34" y="18" width="214" height="56" rx="8" fill="#f5f5f7" />
+        <path
+          d="M58 54 72 32 86 54"
+          fill="none"
+          stroke="#2ec4b6"
+          strokeWidth="2.6"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+        <path
+          d="M64 54 72 42 80 54"
+          fill="none"
+          stroke="#14141a"
+          strokeWidth="2"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+        <text
+          x="98"
+          y="44"
+          fill="#14141a"
+          fontSize="15"
+          fontWeight="700"
+          letterSpacing="1.1"
+          style={{ fontFamily: "var(--font-manrope), ui-sans-serif, sans-serif" }}
+        >
+          CEDAR &amp; PINE
+        </text>
+        <text
+          x="98"
+          y="59"
+          fill="#26b0a4"
+          fontSize="8"
+          fontWeight="600"
+          letterSpacing="2.4"
+          style={{ fontFamily: "var(--font-manrope), ui-sans-serif, sans-serif" }}
+        >
+          VINYL LETTERING
+        </text>
+        <rect
+          x="264"
+          y="26"
+          width="60"
+          height="40"
+          rx="6"
+          fill="none"
+          stroke="#2ec4b6"
+          strokeDasharray="3 3"
+        />
+        <text
+          x="294"
+          y="50"
+          textAnchor="middle"
+          fill="#2ec4b6"
+          fontSize="8"
+          letterSpacing="1.6"
+          style={{ fontFamily: "var(--font-geist-mono), ui-monospace, monospace" }}
+        >
+          CUT
+        </text>
+      </svg>
+    </figure>
   );
 }

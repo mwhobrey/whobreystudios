@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 });
 
 const siteDescription =
-  "Graphic design, vinyl decals, vehicle wraps, and wide-format production from Whobrey Studios, with a client portal for quotes, revisions, and secure file delivery.";
+  "Logos and branding, digital graphics, vectorization, vinyl decals and lettering, app icons, and 3D printing from Whobrey Studios, with a client portal for quotes, revisions, and secure file delivery.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://whobreystudios.com"),
@@ -29,11 +29,14 @@ export const metadata: Metadata = {
   authors: [{ name: "Whobrey Studios" }],
   keywords: [
     "graphic design",
+    "logos",
+    "branding",
+    "digital graphics",
+    "vectorization",
     "vinyl decals",
-    "vehicle wraps",
-    "signage",
-    "wide-format printing",
-    "brand design",
+    "vinyl lettering",
+    "app icons",
+    "3D printing",
   ],
   manifest: "/manifest.webmanifest",
   appleWebApp: {

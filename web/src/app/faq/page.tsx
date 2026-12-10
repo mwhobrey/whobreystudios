@@ -52,7 +52,7 @@ const faqs = [
     answer: [
       "Yes. Whobrey Studios offers physical products including vinyl decals, signage, and branded merchandise.",
       "The online shop for browse-and-buy items is rolling out separately from custom project work. Ask the studio about pickup, delivery, and catalog items when you submit a project.",
-      "Custom vinyl, wraps, and print jobs still flow through the project portal so quotes, proofs, and revisions stay organized.",
+      "Custom vinyl decals and lettering still flow through the project portal so quotes, proofs, and revisions stay organized.",
     ],
   },
   {

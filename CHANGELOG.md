@@ -11,8 +11,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 - **Studio request webhook.** After a project request is saved, the server POSTs a `project.created` JSON body to `STUDIO_REQUEST_WEBHOOK_URL` with `Authorization: Bearer` `STUDIO_REQUEST_WEBHOOK_SECRET`. The ping is scheduled with `after()` and is skipped when either variable is empty. The URL must be https (http only for localhost in development). Timeouts, throws, and non-2xx responses are logged with the request id and a status or error name, and do not change the customer's submission. The body includes the admin project URL, contact fields, service, deadline, and notes trimmed to 2000 characters. `budget` is null because the model has no budget column. No file contents or secrets are sent.
 - **Vectorization** on `/services`, grouped with the other digital services. Standard projects starting at $95 and Complex projects starting at $175.
 
+### Changed
+
+- Homepage hero sample is a cut-vinyl lettering proof for a logo and branding project. The illustrative quote amounts on that card are unchanged.
+- Vinyl intake copy describes cut vinyl decals, lettering, labels, and window graphics.
+- The default seeded service list uses "Vinyl decal". The next seed renames a leftover "Vehicle wrap / decal" service type when that row is still present.
+
 ### Removed
 
+- Vehicle wraps from the public site. The homepage title and hero, FAQ, metadata (description, keywords, Open Graph, Twitter, and JSON-LD), and the Open Graph image no longer offer vehicle wraps. Whobrey Studios does not offer vehicle wraps.
 - Photography and Aerial Photography / Videography from the public project intake picker. Those categories cannot be selected or submitted. Existing projects keep the `projectType` text already stored on the row. No database migration.
 
 ## [0.2.1] - 2026-05-30
