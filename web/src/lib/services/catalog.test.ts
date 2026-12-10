@@ -131,7 +131,13 @@ describe("vectorization pricing", () => {
       SERVICE_PRICING_DISCLAIMER,
       ...SERVICE_CATALOG.flatMap((service) => [service.summary, service.details]),
     ].join("\n");
-    assert.equal(/\$\d/.test(catalogCopy), false);
+    // Vinyl decals quote an AI Artwork Conversion fee in the card body. Every other
+    // catalog summary, detail, and disclaimer stays free of dollar amounts.
+    const copyWithoutQuotedAiFee = catalogCopy.replace(
+      "AI Artwork Conversion is Simple $35, Standard $75, or Complex $150+, quoted before work begins.",
+      "",
+    );
+    assert.equal(/\$\d/.test(copyWithoutQuotedAiFee), false);
 
     const hits = vectorizationPriceHits();
     const violations = hits.filter((hit) => !isOfficialVectorizationPrice(hit.text));
