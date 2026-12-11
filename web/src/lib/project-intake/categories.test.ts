@@ -44,6 +44,7 @@ describe("intake categories", () => {
     assert.equal(getIntakeCategory("digital")?.label, "Digital Graphics");
     assert.equal(intakeDetailsHref("digital", "logo"), "/projects/new/details?category=digital&kind=logo");
     assert.equal(intakeDetailsHref("vinyl"), "/projects/new/details?category=vinyl");
+    assert.equal(intakeDetailsHref("3d-printing"), "/projects/new/details?category=3d-printing");
   });
 
   it("rejects retired project types without rewriting stored labels", () => {

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Manrope } from "next/font/google";
 import { VercelObservability } from "@/components/analytics/vercel-observability";
+import { HolidayBanner } from "@/components/marketing/holiday-banner";
 import "./globals.css";
 
 const manrope = Manrope({
@@ -16,13 +17,13 @@ const geistMono = Geist_Mono({
 });
 
 const siteDescription =
-  "Logos and branding, digital graphics, vectorization, vinyl decals and lettering, app icons, and 3D printing from Whobrey Studios, with a client portal for quotes, revisions, and secure file delivery.";
+  "Logos and branding, digital graphics, vectorization, vinyl decals and lettering, app icons, and 3D printing from Whobrey Studios in Canton, MS, with a client portal for quotes, revisions, and secure file delivery.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://whobreystudios.com"),
   title: {
-    default: "Whobrey Studios",
-    template: "%s · Whobrey Studios",
+    default: "Whobrey Studios | Canton, MS",
+    template: "%s · Whobrey Studios | Canton, MS",
   },
   description: siteDescription,
   applicationName: "Whobrey Studios",
@@ -53,7 +54,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     siteName: "Whobrey Studios",
-    title: "Whobrey Studios",
+    title: "Whobrey Studios | Canton, MS",
     description: siteDescription,
     url: "/",
     type: "website",
@@ -61,7 +62,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Whobrey Studios",
+    title: "Whobrey Studios | Canton, MS",
     description: siteDescription,
   },
 };
@@ -80,6 +81,25 @@ const organizationJsonLd = {
   description: siteDescription,
 };
 
+const localBusinessJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "LocalBusiness",
+  name: "Whobrey Studios",
+  url: "https://whobreystudios.com",
+  logo: "https://whobreystudios.com/brand/logo-horizontal.png",
+  description: siteDescription,
+  address: {
+    "@type": "PostalAddress",
+    addressLocality: "Canton",
+    addressRegion: "MS",
+    addressCountry: "US",
+  },
+};
+
+function jsonLd(data: object) {
+  return JSON.stringify(data).replace(/</g, "\\u003c");
+}
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -93,9 +113,13 @@ export default function RootLayout({
       <body className="relative min-h-full flex flex-col">
         <script
           type="application/ld+json"
-          // Static, hardcoded object — safe to serialize directly.
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
+          dangerouslySetInnerHTML={{ __html: jsonLd(organizationJsonLd) }}
         />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: jsonLd(localBusinessJsonLd) }}
+        />
+        <HolidayBanner />
         {children}
         <VercelObservability />
       </body>

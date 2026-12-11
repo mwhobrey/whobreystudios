@@ -8,11 +8,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ### Added
 
+- **Canton, MS local search.** The site title, title template, homepage title, meta description, Open Graph, and Twitter cards name Canton, MS. The root layout also publishes LocalBusiness JSON-LD with locality Canton, region MS, and country US. No street address, phone number, or opening hours are included.
+- **Holiday delivery banner.** "Order by Dec 18 for holiday delivery" renders at the top of every page until 2026-12-19 (America/Chicago). Set `holidayBanner.enabled` to `false` in `web/src/lib/site-config.ts` to remove it in one line. While the flag is on, the banner checks the date per request so it hides on the end date without a new deploy.
 - **Studio request webhook.** After a project request is saved, the server POSTs a `project.created` JSON body to `STUDIO_REQUEST_WEBHOOK_URL` with `Authorization: Bearer` `STUDIO_REQUEST_WEBHOOK_SECRET`. The ping is scheduled with `after()` and is skipped when either variable is empty. The URL must be https (http only for localhost in development). Timeouts, throws, and non-2xx responses are logged with the request id and a status or error name, and do not change the customer's submission. The body includes the admin project URL, contact fields, service, deadline, and notes trimmed to 2000 characters. `budget` is null because the model has no budget column. No file contents or secrets are sent.
 - **Vectorization** on `/services`, grouped with the other digital services. Standard projects starting at $95 and Complex projects starting at $175.
 
 ### Changed
 
+- **Home "coming soon" shop card.** When no shop URL is configured, that card is now "Get a 3D print quote" and opens `/projects/new/details?category=3d-printing`. A configured shop URL still links out to the shop.
 - Homepage hero sample is a cut-vinyl lettering proof for a logo and branding project. The illustrative quote amounts on that card are unchanged.
 - Vinyl intake copy describes cut vinyl decals, lettering, labels, and window graphics.
 - The default seeded service list uses "Vinyl decal". The next seed renames a leftover "Vehicle wrap / decal" service type when that row is still present.
