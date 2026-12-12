@@ -8,7 +8,7 @@ export type ClientAnalyticsEvent =
   | { name: "intake_submitted"; data: { category: string; mode: "guest" | "client" } }
   | {
       name: "landing_card_clicked";
-      data: { card: "services" | "shop" | "client_portal" | "new_project" };
+      data: { card: "services" | "shop" | "print_quote" | "client_portal" | "new_project" };
     };
 
 export function trackClientEvent(event: ClientAnalyticsEvent) {

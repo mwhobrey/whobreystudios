@@ -8,7 +8,9 @@ import { MarketingHeader } from "@/components/marketing/marketing-header";
 import { Wordmark } from "@/components/brand/wordmark";
 
 export const metadata: Metadata = {
-  title: { absolute: "Whobrey Studios | Logos, Vinyl Decals & 3D Printing" },
+  title: {
+    absolute: "Whobrey Studios | Logos, Vinyl Decals & 3D Printing | Canton, MS",
+  },
   alternates: { canonical: "/" },
 };
 

@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
-import { ArrowRight, FolderOpen, LayoutList, ShoppingBag, Sparkles } from "lucide-react";
+import { ArrowRight, Box, FolderOpen, LayoutList, ShoppingBag, Sparkles } from "lucide-react";
 import { trackClientEvent } from "@/lib/analytics/track-client-event";
+import { intakeDetailsHref } from "@/lib/project-intake/categories";
 import { cx } from "@/lib/ui";
 
-type CardId = "services" | "shop" | "client_portal" | "new_project";
+type CardId = "services" | "shop" | "print_quote" | "client_portal" | "new_project";
 
 type Card = {
   id: CardId;
@@ -15,6 +16,7 @@ type Card = {
   href: string;
   icon: LucideIcon;
   accent: string;
+  cta?: string;
   featured?: boolean;
   external?: boolean;
 };
@@ -40,18 +42,29 @@ export function LandingNavCards({
       accent:
         "border-[color:var(--status-info-ring)]/40 hover:border-[color:var(--status-info-ring)]/70",
     },
-    {
-      id: "shop",
-      title: "Shop",
-      description: shopHref
-        ? "Browse and purchase products, from decals to hoodies, for local pickup or delivery."
-        : "Physical products are coming soon. Ask the studio about decals, apparel, and pickup options in the meantime.",
-      href: shopHref ?? "/faq#shop",
-      icon: ShoppingBag,
-      accent:
-        "border-[color:var(--status-success-ring)]/40 hover:border-[color:var(--status-success-ring)]/70",
-      external: Boolean(shopHref),
-    },
+    shopHref
+      ? {
+          id: "shop",
+          title: "Shop",
+          description:
+            "Browse and purchase products, from decals to hoodies, for local pickup or delivery.",
+          href: shopHref,
+          icon: ShoppingBag,
+          accent:
+            "border-[color:var(--status-success-ring)]/40 hover:border-[color:var(--status-success-ring)]/70",
+          external: true,
+        }
+      : {
+          id: "print_quote",
+          title: "Get a 3D print quote",
+          description:
+            "Tell us what you want printed. The request form opens with 3D printing already selected.",
+          href: intakeDetailsHref("3d-printing"),
+          icon: Box,
+          accent:
+            "border-[color:var(--status-success-ring)]/40 hover:border-[color:var(--status-success-ring)]/70",
+          cta: "Get a quote",
+        },
     {
       id: "client_portal",
       title: "Client Portal",
@@ -77,7 +90,7 @@ export function LandingNavCards({
   return (
     <section aria-label="Get started">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 md:gap-5">
-        {cards.map(({ id, title, description, href, icon: Icon, accent, featured, external }) => {
+        {cards.map(({ id, title, description, href, icon: Icon, accent, cta, featured, external }) => {
           const onNavigate = () => {
             trackClientEvent({ name: "landing_card_clicked", data: { card: id } });
           };
@@ -94,7 +107,7 @@ export function LandingNavCards({
                 <p className="mt-3 text-sm leading-relaxed text-text-muted">{description}</p>
               </div>
               <span className="mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-[color:var(--brand-primary)]">
-                {featured ? "Start here" : shopHref || title !== "Shop" ? "Continue" : "Learn more"}
+                {featured ? "Start here" : (cta ?? "Continue")}
                 <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
               </span>
             </>

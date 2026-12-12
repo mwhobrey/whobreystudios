@@ -4,7 +4,7 @@ What works today, what doesn't, and what to build next. **This file should chang
 
 **See also:** [00_INDEX.md](./00_INDEX.md) · [DESIGN.md](../../DESIGN.md) · [docs/linear-workspace.md](../linear-workspace.md)
 
-_Last reviewed: 2026-12-04_
+_Last reviewed: 2026-12-11_
 
 ---
 
@@ -95,7 +95,8 @@ _Last reviewed: 2026-12-04_
 - [x] On-site legal pages from markdown (`/legal/[slug]`)
 - [x] DOCX → markdown import script for legal docs
 - [x] Brand asset sync script
-- [x] Marketing landing page (`/`) with Option A nav cards (My Project, New Project, Shop)
+- [x] Marketing landing page (`/`) with Option A nav cards (Services, Client Portal, New Project, and either Shop or a 3D print quote). When `shopUrl` is empty, the old "coming soon" card is **Get a 3D print quote** and links to `/projects/new/details?category=3d-printing`. A saved shop URL still opens that external shop.
+- [x] Public metadata names Canton, MS in the default title, title template, homepage title, meta description, Open Graph, and Twitter cards. LocalBusiness JSON-LD in the root layout uses addressLocality Canton, addressRegion MS, and addressCountry US. No street, phone, or hours are published.
 - [x] Public FAQ page (`/faq`) — workflow help migrated from former landing capability strip
 - [x] Vercel Web Analytics + Speed Insights (`@vercel/analytics`, `@vercel/speed-insights`) with intake funnel custom events
 
