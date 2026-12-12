@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Manrope } from "next/font/google";
 import { VercelObservability } from "@/components/analytics/vercel-observability";
-import { HolidayBanner } from "@/components/marketing/holiday-banner";
 import "./globals.css";
 
 const manrope = Manrope({
@@ -119,7 +118,6 @@ export default function RootLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: jsonLd(localBusinessJsonLd) }}
         />
-        <HolidayBanner />
         {children}
         <VercelObservability />
       </body>

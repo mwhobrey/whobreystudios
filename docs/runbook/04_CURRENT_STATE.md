@@ -97,7 +97,6 @@ _Last reviewed: 2026-12-11_
 - [x] Brand asset sync script
 - [x] Marketing landing page (`/`) with Option A nav cards (Services, Client Portal, New Project, and either Shop or a 3D print quote). When `shopUrl` is empty, the old "coming soon" card is **Get a 3D print quote** and links to `/projects/new/details?category=3d-printing`. A saved shop URL still opens that external shop.
 - [x] Public metadata names Canton, MS in the default title, title template, homepage title, meta description, Open Graph, and Twitter cards. LocalBusiness JSON-LD in the root layout uses addressLocality Canton, addressRegion MS, and addressCountry US. No street, phone, or hours are published.
-- [x] Holiday banner in the root layout: "Order by Dec 18 for holiday delivery". Turn it off with `holidayBanner.enabled` in `web/src/lib/site-config.ts`. It also hides on and after `2026-12-19` in America/Chicago, without a redeploy.
 - [x] Public FAQ page (`/faq`) — workflow help migrated from former landing capability strip
 - [x] Vercel Web Analytics + Speed Insights (`@vercel/analytics`, `@vercel/speed-insights`) with intake funnel custom events
 

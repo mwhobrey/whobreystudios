@@ -92,7 +92,6 @@ Intake UX config (static categories, not DB): `lib/project-intake/categories.ts`
 | `lib/studio/request-webhook.ts` | Fire-and-forget `project.created` POST after a request is saved |
 | `lib/legal/documents.ts` | Load markdown legal content |
 | `lib/brand/assets.ts` | Brand asset path helpers |
-| `lib/site-config.ts` | Public site flags. Holiday banner: `enabled` plus `hideOn` (`2026-12-19`, America/Chicago) |
 | `lib/prisma.ts` | Singleton Prisma client |
 | `lib/actions/project-messages.ts` | Server action wrapper for messages |
 
@@ -104,7 +103,7 @@ Intake UX config (static categories, not DB): `lib/project-intake/categories.ts`
 | `components/project-*.tsx` | Project-scoped UI: files, messages, summary, nav |
 | `components/notification-bell.tsx` | In-app notification dropdown |
 | `components/brand/wordmark.tsx` | Brand mark |
-| `components/marketing/*` | Public landing header, intake shell, nav cards, holiday banner |
+| `components/marketing/*` | Public landing header, intake shell, nav cards |
 | `components/project-intake/*` | Service picker, unified intake details form, logo design questionnaire (`logo-intake-fields.tsx`, `?kind=logo` on the `digital` category) |
 | `components/analytics/*` | Vercel Web Analytics + Speed Insights; intake funnel trackers |
 | `lib/analytics/track-client-event.ts` | Typed custom event helper (no PII) |
