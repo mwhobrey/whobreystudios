@@ -131,4 +131,4 @@ We may update these Terms from time to time by posting the revised version on th
 
 Questions about these Terms may be sent through the contact information listed on the website.
 
-Website/business contact: legal@mikewhob.com.
+Website/business contact: \[Insert business mailing address, email address, and phone number if desired\].
