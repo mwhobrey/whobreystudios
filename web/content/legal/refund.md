@@ -67,7 +67,7 @@ If you purchase a recurring service, retainer, or ongoing support arrangement in
 
 Send your order number or invoice number, your name, date received, a clear description of the problem, and photos if applicable, using the contact details listed on the website.
 
-Contact details: \[Insert support email and optional business phone number\].
+Contact details: billing@mikewhob.com.
 
 ## 13. Policy Updates
 
