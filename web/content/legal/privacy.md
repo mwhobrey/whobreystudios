@@ -75,4 +75,4 @@ We may update this Privacy Policy from time to time by posting a revised version
 
 For privacy-related questions or requests, contact us using the contact information shown on the website.
 
-Privacy contact details: privacy@mikewhob.com.
+Privacy contact details: \[Insert business mailing address, privacy email, and phone number if desired\].
